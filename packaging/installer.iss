@@ -139,7 +139,7 @@ end;
 // and the app fetches what is missing the first time it is needed.
 var
   ModelPage: TDownloadWizardPage;
-  Fetched: array[0..5] of Boolean;
+  Fetched: array[0..7] of Boolean;
 
 function ModelDir(): String;
 begin
@@ -154,8 +154,10 @@ begin
     2: Result := '{#SpeakersFile}';
     3: Result := '{#CutoutFile}';
     4: Result := '{#EraserFile}';
+    5: Result := '{#ProjFile}';
+    6: Result := '{#CheckerFile}';
   else
-    Result := '{#ProjFile}';
+    Result := '{#CheckerWordsFile}';
   end;
 end;
 
@@ -179,8 +181,10 @@ begin
     2: Wanted := StrToInt64('{#SpeakersSize}');
     3: Wanted := StrToInt64('{#CutoutSize}');
     4: Wanted := StrToInt64('{#EraserSize}');
+    5: Wanted := StrToInt64('{#ProjSize}');
+    6: Wanted := StrToInt64('{#CheckerSize}');
   else
-    Wanted := StrToInt64('{#ProjSize}');
+    Wanted := StrToInt64('{#CheckerWordsSize}');
   end;
   Result := FileSize64(ModelDir() + '\' + ModelName(Index), Size) and (Size = Wanted);
 end;
@@ -190,7 +194,8 @@ begin
   ModelPage := CreateDownloadPage(
     'Downloading the AI models',
     'The open-source AI that writes scripts and looks at pictures (3 GB), the voice that reads them '
-    + '(0.4 GB) and, if you chose them, the AI photo tools (0.2 GB) run on your PC '
+    + '(0.4 GB), the fact checker for 3D what-ifs (0.3 GB) and, if you chose them, the AI photo '
+    + 'tools (0.2 GB) run on your PC '
     + 'and are downloaded once. '
     + 'You can cancel: the app will download them later.', nil);
 end;
@@ -198,14 +203,14 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Index: Integer;
-  Wanted: array[0..5] of Boolean;
+  Wanted: array[0..7] of Boolean;
   Any: Boolean;
 begin
   Result := True;
   if CurPageID <> wpReady then
     exit;
   ModelPage.Clear;
-  for Index := 0 to 5 do
+  for Index := 0 to 7 do
   begin
     Fetched[Index] := False;
     Wanted[Index] := not ModelPresent(Index);
@@ -224,6 +229,13 @@ begin
     Wanted[3] := False;
     Wanted[4] := False;
   end;
+  // The what-if fact checker (5.7): not in a silent update either; the app fetches it on the
+  // first 3D what-if instead.
+  if WizardSilent then
+  begin
+    Wanted[6] := False;
+    Wanted[7] := False;
+  end;
   // The voice first: it is small, and every video needs it.
   if Wanted[1] then
     ModelPage.Add('{#VoiceUrl}', '{#VoiceFile}', '{#VoiceSha256}');
@@ -237,8 +249,12 @@ begin
     ModelPage.Add('{#CutoutUrl}', '{#CutoutFile}', '{#CutoutSha256}');
   if Wanted[4] then
     ModelPage.Add('{#EraserUrl}', '{#EraserFile}', '{#EraserSha256}');
+  if Wanted[6] then
+    ModelPage.Add('{#CheckerUrl}', '{#CheckerFile}', '{#CheckerSha256}');
+  if Wanted[7] then
+    ModelPage.Add('{#CheckerWordsUrl}', '{#CheckerWordsFile}', '{#CheckerWordsSha256}');
   Any := False;
-  for Index := 0 to 5 do
+  for Index := 0 to 7 do
     Any := Any or Wanted[Index];
   if not Any then
     exit;
@@ -258,7 +274,7 @@ begin
         mbInformation, MB_OK, IDOK);
     end;
     // A file that arrived whole is kept even if a later one failed.
-    for Index := 0 to 5 do
+    for Index := 0 to 7 do
       Fetched[Index] := Wanted[Index]
         and FileExists(ExpandConstant('{tmp}\') + ModelName(Index));
   finally
@@ -273,7 +289,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     exit;
-  for Index := 0 to 5 do
+  for Index := 0 to 7 do
     if Fetched[Index] then
     begin
       Source := ExpandConstant('{tmp}\') + ModelName(Index);

@@ -17,6 +17,10 @@ portable ZIP redistribute the components below, each under its own licence.
 | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (bundled program and realesr-animevideov3 model) | BSD-3-Clause, program MIT | Sharpens AI pictures; licences in `_internal/realesrgan` |
 | [TAEF1](https://huggingface.co/madebyollin/taef1) (bundled model, by Ollin Boer Bohan) | MIT | Tiny decoder that finishes AI pictures faster; licence in `_internal/taef1` |
 | [pywinstyles](https://github.com/Akascape/py-win-styles) | MIT | Mica backdrop |
+| [three.js](https://github.com/mrdoob/three.js) r160 (bundled) | MIT | Draws the 3D what-if videos, see below |
+| [LettuceDetect](https://github.com/KRLabsOrg/LettuceDetect) (downloaded model) | MIT | The what-if fact checker, see below |
+| [Poly Haven](https://polyhaven.com) textures (downloaded when a video needs them) | CC0 | Real wall and floor textures in the 3D what-if videos; hosted on this project's `textures-v1` release |
+| [Tokenizers](https://github.com/huggingface/tokenizers) | Apache-2.0 | Reads the fact checker's word list |
 | [FFmpeg](https://ffmpeg.org/) (bundled binary) | **GPL-3.0** | See below |
 | [Pillow](https://python-pillow.org/), [NumPy](https://numpy.org/) | MIT-CMU / BSD-3-Clause | Pulled in by MoviePy |
 
@@ -206,3 +210,22 @@ Sirokov), which reaches WebView2 through [pythonnet](https://github.com/pythonne
 (MIT) and clr_loader (MIT), with proxy_tools (MIT) and bottle (MIT). Microsoft's
 WebView2 SDK libraries that pywebview ships (`Microsoft.Web.WebView2.Core.dll`,
 `Microsoft.Web.WebView2.WinForms.dll`) are under Microsoft's WebView2 SDK licence (BSD-style).
+
+## 3D what-if videos: three.js (MIT), LettuceDetect (MIT) and facts from Wikipedia (CC BY-SA 4.0)
+
+The 3D places, people and moving parts are drawn by **[three.js](https://threejs.org)** r160
+(MIT, Copyright 2010-2023 Three.js Authors), which ships inside the app in
+`_internal/vidgen/explainer/lib`. The places themselves (`kit/`) are this project's own code.
+
+The facts each what-if is written from are sentences from **[Wikipedia](https://www.wikipedia.org)**
+articles (CC BY-SA 4.0). The app looks them up when a what-if is written and names the articles
+under the story ("From Wikipedia: ...").
+
+Steps that may go beyond those facts are marked by **[LettuceDetect](https://github.com/KRLabsOrg/LettuceDetect)**
+(MIT, Copyright (c) 2025 KR Labs): the model
+[KRLabsOrg/lettucedect-base-modernbert-en-v1](https://huggingface.co/KRLabsOrg/lettucedect-base-modernbert-en-v1),
+revision `bbd77832`, fine-tuned from [ModernBERT](https://huggingface.co/answerdotai/ModernBERT-base)
+(Apache 2.0, Answer.AI), exported to ONNX at half precision. It is downloaded during setup or on the
+first what-if, from this project's GitHub release, and checked by SHA-256. Its question template is
+copied word for word from the `lettucedetect` package (MIT). Its word list is read with Hugging
+Face's [Tokenizers](https://github.com/huggingface/tokenizers) (Apache-2.0).

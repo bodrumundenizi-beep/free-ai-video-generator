@@ -1,0 +1,225 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- 3D explainer page (5.7): one video's scenes, drawn from the kit. explainer.build_page()
+     fills in EXPLAINER_DATA and KIT_URL. The recorder calls seek(t) for every frame. -->
+<style>
+  html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#0d1219}
+  canvas{position:absolute;left:0;top:0}
+  #vig{position:absolute;inset:0;pointer-events:none;
+       background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+  #fade{position:absolute;inset:0;background:#000;opacity:0}
+  #cap{position:absolute;left:60px;right:60px;top:1180px;text-align:center;
+       font:900 92px/1.08 "Arial Black","Segoe UI Black",Impact,sans-serif;color:#fff;
+       text-transform:uppercase;letter-spacing:1px;
+       -webkit-text-stroke:14px #000;paint-order:stroke fill;
+       text-shadow:0 8px 18px rgba(0,0,0,.6)}
+  #cap .on{color:#ffd21f}
+  /* 16:9: the frame is 1080 tall, so captions sit in the lower third and are smaller */
+  .wide #cap{left:200px;right:200px;top:800px;font-size:70px;-webkit-text-stroke:11px #000}
+  .lab{position:absolute;transform:translate(-50%,-100%);opacity:0;text-align:center}
+  .lab .box{background:#fff;color:#111;font:800 50px/1 "Segoe UI",Arial,sans-serif;
+            padding:14px 22px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);
+            white-space:nowrap}
+  .lab .stem{width:5px;height:90px;background:#fff;margin:0 auto}
+  .lab .dot{width:22px;height:22px;border-radius:50%;background:#fff;margin:-4px auto 0;
+            box-shadow:0 0 0 6px rgba(255,255,255,.35)}
+  .lab.warn .box{background:#e8352b;color:#fff}
+  .lab.warn .stem,.lab.warn .dot{background:#e8352b}
+</style></head>
+<body>
+<div id="vig"></div>
+<div id="labels"></div>
+<div id="cap"></div>
+<div id="fade"></div>
+<script>window.DATA = EXPLAINER_DATA;</script>
+<script type="module">
+import * as THREE from "KIT_URL/lib/three.module.min.js";
+import {createMaterials} from "KIT_URL/kit/textures.js";
+import {buildSet, smoothen} from "KIT_URL/kit/sets.js";
+import {createPerson} from "KIT_URL/kit/person.js";
+import {shot, facing} from "KIT_URL/kit/camera.js";
+
+try {
+const D = window.DATA, S = D.scenes, W = D.w || 1080, H = D.h || 1920, WIDE = W > H;
+for (const el of [document.documentElement, document.body]) Object.assign(el.style, {width: W + "px", height: H + "px"});
+document.body.classList.toggle("wide", WIDE);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const smooth = (a, b, x) => ease((x - a) / (b - a));
+const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+// which graphics chip draws (shown in the app), and light mode: asked for, or on built-in graphics and
+// software drawing when Auto (fewer grass blades and leaves, no shadows from them, smaller textures)
+const gl = renderer.getContext(), dbg = gl.getExtension("WEBGL_debug_renderer_info");
+window.GPU_NAME = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
+  .replace(/^ANGLE \((?:[^,]*), /, "").replace(/ \(0x[0-9A-Fa-f]+\).*$/, "").replace(/,? ?Direct3D.*$/, "");
+const LIGHT = window.LIGHT = typeof D.light === "boolean" ? D.light
+  : /intel(?!.*arc)|radeon\(tm\) graphics|amd radeon graphics|swiftshader|llvmpipe|basic render|software/i.test(window.GPU_NAME);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, W / H, 0.05, 200);
+
+// soft studio reflections for metal and skin (the same made-up room as the tests)
+const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({color: 0x2c333e, side: THREE.BackSide})));
+for (const [x, y, z, ry, rx, w, h, c, k] of [[0, 9.8, 0, 0, Math.PI / 2, 12, 12, 0xffffff, 3], [9.8, 2, 0, -Math.PI / 2, 0, 8, 5, 0xffe2b8, 2.2],
+     [-9.8, 3, 2, Math.PI / 2, 0, 6, 6, 0xb8d4ff, 1.4], [0, 2, 9.8, Math.PI, 0, 10, 4, 0xffffff, 1.2]]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color: c, side: THREE.DoubleSide}));
+  m.material.color.multiplyScalar(k); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m);
+}
+scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+
+// every set the video uses, built once; only the current scene's set is shown
+const mats = createMaterials(THREE, renderer, {size: LIGHT ? 512 : D.quality || 1024});
+// Poly Haven textures (a place's look swaps some of its code-drawn materials): load them all first
+const loader = new THREE.TextureLoader(), photos = {};
+await Promise.all(Object.values(D.looks || {}).flatMap(look => Object.values(look)).map(async ({dir}) => {
+  if (photos[dir]) return;
+  photos[dir] = true;
+  const [map, normalMap, roughnessMap] = await Promise.all(["color", "normal", "rough"].map(n => loader.loadAsync(`${dir}/${n}.webp`)));
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+  photos[dir] = {map, normalMap, roughnessMap};
+}));
+// a place's materials: its look's textures (repeated to their real size, 1 m per tile), else code-drawn
+function lookMats(look) {
+  if (!look) return mats;
+  return {...mats, get(name, rx = 1, ry = 1) {
+    const t = look[name];
+    if (!t) return mats.get(name, rx, ry);
+    const p = photos[t.dir], rep = tex => { const c = tex.clone(); c.repeat.set(rx / t.metres[0], ry / t.metres[1]); c.needsUpdate = true; return c; };
+    return new THREE.MeshStandardMaterial({map: rep(p.map), normalMap: rep(p.normalMap), roughnessMap: rep(p.roughnessMap), roughness: 1});
+  }};
+}
+const SETS = {};
+for (const name of new Set(S.map(s => s.set))) {
+  const set = buildSet(name, {THREE, mats: lookMats((D.looks || {})[name]), planet: D.planet || "earth", light: LIGHT});
+  set.lights = [];
+  set.root.traverse(o => { if (o.isLight) set.lights.push([o, o.intensity]); });
+  set.root.visible = false; scene.add(set.root); SETS[name] = set;
+}
+const person = createPerson(THREE); smoothen(THREE, person.root); scene.add(person.root);
+for (const set of Object.values(SETS)) set.fit?.(person);   // e.g. the elevator puts its alarm panel at his hand
+// dark moments fade the studio reflections too, or "lights out" stays bright
+const envMats = new Map();
+scene.traverse(o => [o.material].flat().forEach(m => m && "envMapIntensity" in m && envMats.set(m, m.envMapIntensity)));
+let envNow = 1;
+
+// effects: a red alarm light, and drifting particles (air, dust, sparks) around the person
+const alarm = new THREE.PointLight(0xff2020, 0, 6, 1.5); scene.add(alarm);
+const dotMat = new THREE.MeshBasicMaterial({color: 0xbfe6ff, transparent: true, opacity: 0, depthWrite: false});
+const dots = [];
+for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018 + rnd(i, 1) * 0.02, 10, 8), dotMat); scene.add(m); dots.push(m); }
+
+// labels: one per scene at most, pinned beside the person's head
+const labelBox = document.getElementById("labels");
+S.forEach((s, i) => {
+  if (!s.label) return;
+  s.el = document.createElement("div"); s.el.className = "lab" + (s.warn ? " warn" : "");
+  const box = document.createElement("div"); box.className = "box"; box.textContent = s.label;
+  s.el.append(box, Object.assign(document.createElement("div"), {className: "stem"}), Object.assign(document.createElement("div"), {className: "dot"}));
+  labelBox.appendChild(s.el);
+});
+
+// captions: three words at a time (five in a wide frame), the spoken word in yellow; a chunk never ends on a small word ("ASTEROID HIT THE")
+// wide: also at most about 26 letters, so a chunk fits on one line
+const PER = WIDE ? 5 : 3, MAXC = WIDE ? 26 : Infinity;
+const SMALL = new Set("the a an of to in on at and or for with by from that about what into than".split(" "));
+const chunks = [];
+for (const line of D.lines) for (let i = 0; i < line.words.length;) {
+  let n = Math.min(PER, line.words.length - i);
+  while (n > 1 && line.words.slice(i, i + n).map(w => w.w).join(" ").length > MAXC) n--;
+  while (n > 1 && i + n < line.words.length && SMALL.has(line.words[i + n - 1].w.toLowerCase().replace(/[^a-z]/g, ""))) n--;
+  const ws = line.words.slice(i, i + n); i += n;
+  chunks.push({start: ws[0].t, end: ws[ws.length - 1].t + ws[ws.length - 1].d + 0.25, ws});
+}
+for (let i = 0; i < chunks.length - 1; i++) chunks[i].end = Math.min(chunks[i].end, chunks[i + 1].start);
+const capEl = document.getElementById("cap");
+function captions(t) {
+  const c = chunks.find(c => t >= c.start && t < c.end);
+  if (!c) { capEl.textContent = ""; return; }
+  capEl.replaceChildren(...c.ws.flatMap((w, k) => {
+    const sp = document.createElement("span"); sp.textContent = w.w; if (t >= w.t) sp.className = "on";
+    return k ? [document.createTextNode(" "), sp] : [sp];
+  }));
+  capEl.style.transform = `scale(${0.85 + 0.15 * clamp((t - c.start) / 0.12)})`;
+}
+
+const sceneAt = t => { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].start) return i; return 0; };
+const FLICKER = [1, .15, .9, .05, .7, .2, 1, .6, 1];
+const V = (x, y, z) => new THREE.Vector3(x, y, z), tmp = new THREE.Vector3();
+
+window.seek = function (t) {
+  const i = sceneAt(t), s = S[i], u = clamp((t - s.start) / (s.end - s.start)), since = t - s.start;
+  const set = SETS[s.set], fx = s.effects || [];
+  for (const [name, other] of Object.entries(SETS)) other.root.visible = name === s.set;
+  scene.background = set.background; scene.fog = set.fog; renderer.toneMappingExposure = set.exposure || 1;
+
+  // lights flicker after a jolt; then the set's moments move its parts (and maybe the person)
+  const flick = fx.includes("flicker") && since < 2.2 ? FLICKER[Math.floor(since * 7) % FLICKER.length] : 1;
+  for (const [l, base] of set.lights) l.intensity = base * flick;
+  const rig = set.update ? set.update({t, i, u, since, scenes: S, flick, action: s.action}) : {};
+  const env = rig.env ?? 1;
+  if (env !== envNow) { envNow = env; for (const [m, base] of envMats) m.envMapIntensity = base * env; }
+
+  // the person
+  person.root.position.copy(set.anchors.person);
+  person.root.rotation.y = rig.facing ?? facing(set.anchors);
+  person.pose(rig.action || s.action, {u, t, since, mood: s.mood, walk: rig.walk});
+  person.root.updateMatrixWorld(true);
+  const body = set.anchors.person.clone().add(V(0, 1, 0));
+  alarm.position.copy(body).add(V(0, 1.3, .4));
+  alarm.intensity = fx.includes("alarm") && u > .15 ? 4 * (0.6 + 0.4 * Math.sin(t * 12)) : 0;
+
+  // particles drift in and rise around the person
+  const on = fx.includes("particles") ? smooth(0, .15, u) * (1 - smooth(.9, 1, u)) : 0;
+  dotMat.opacity = 0.75 * on;
+  dots.forEach((m, k) => {
+    const life = (t * 0.35 + rnd(k, 2)) % 1;
+    m.visible = on > 0;
+    m.position.set(body.x + (rnd(k, 3) - .5) * 2.2 + Math.sin(life * 9 + k) * .05, body.y - .9 + life * 2.4,
+                   body.z + (rnd(k, 5) - .5) * 1.6);
+    m.scale.setScalar(Math.sin(life * Math.PI));
+  });
+
+  // the camera: the moment's own shot if it has one, else the scene's move; a decaying shake after a jolt
+  const {pos, target} = rig.shot || shot(s.camera, set.anchors, u, W / H);
+  camera.position.set(...pos);
+  if (fx.includes("shake") && since < 1.2) {
+    const a = 0.09 * Math.exp(-since * 4);
+    camera.position.add(V(Math.sin(since * 61) * a, Math.sin(since * 47 + 1) * a, Math.sin(since * 53 + 2) * a * .5));
+  }
+  camera.lookAt(...target); camera.updateMatrixWorld();
+
+  // labels: fade in after the line starts, on the moment's part, else beside the head on alternating sides
+  S.forEach((o, k) => {
+    if (!o.el) return;
+    const vis = k === i ? smooth(.12, .2, u) * (1 - smooth(.92, .98, u)) : 0;
+    o.el.style.opacity = vis;
+    if (vis <= 0) return;
+    const right = V(0, 0, 0).subVectors(camera.position, body).cross(V(0, 1, 0)).normalize();
+    if (k === i && rig.part) tmp.copy(rig.part).project(camera);
+    else {
+      // tall: alternate sides; wide: the open side (the person stands left of centre)
+      tmp.copy(body).add(V(0, .75, 0)).addScaledVector(right, k % 2 ? .42 : -.42).project(camera);
+      if (WIDE) { const x = tmp.x; tmp.copy(body).add(V(0, .75, 0)).addScaledVector(right, k % 2 ? -.42 : .42).project(camera);
+                  if (tmp.x < x) tmp.copy(body).add(V(0, .75, 0)).addScaledVector(right, k % 2 ? .42 : -.42).project(camera); }
+    }
+    o.el.style.left = clamp((tmp.x + 1) / 2 * W, 240, W - 240) + "px";
+    o.el.style.top = clamp((1 - tmp.y) / 2 * H + 16, WIDE ? 200 : 260, WIDE ? 720 : 1100) + "px";
+    o.el.style.transform = `translate(-50%,-100%) scale(${0.6 + 0.4 * vis})`;
+  });
+
+  captions(t);
+  document.getElementById("fade").style.opacity = clamp((t - (D.total - 0.6)) / 0.6) + (1 - clamp(t / 0.3));
+  renderer.render(scene, camera);
+};
+seek(0);
+window.promoReady = true;
+} catch (err) { window.__err = String(err && err.stack || err); }
+</script>
+</body></html>

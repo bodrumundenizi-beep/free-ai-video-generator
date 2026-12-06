@@ -99,3 +99,32 @@
 #ifndef EraserSha256
   #define EraserSha256 "cf36c035f814cc3f224e02fcafdacc97672b564594af387e0e53c6dce4edbdda"
 #endif
+
+; The 3D what-if fact checker (LettuceDetect base, MIT, fp16 ONNX) and its word list, on the
+; 5.6.0 release. Must match WEIGHTS and WORDS in src/vidgen/factcheck.py.
+
+#ifndef CheckerFile
+  #define CheckerFile "lettucedetect-base-fp16.onnx"
+#endif
+#ifndef CheckerUrl
+  #define CheckerUrl "https://github.com/bodrumundenizi-beep/free-ai-video-generator/releases/download/v5.6.0/lettucedetect-base-fp16.onnx"
+#endif
+#ifndef CheckerSize
+  #define CheckerSize "299734767"
+#endif
+#ifndef CheckerSha256
+  #define CheckerSha256 "375bdce4696d437539a9353fd591491363d5e1a5eb7af794ffd78b5da1a69076"
+#endif
+
+#ifndef CheckerWordsFile
+  #define CheckerWordsFile "lettucedetect-tokenizer.json"
+#endif
+#ifndef CheckerWordsUrl
+  #define CheckerWordsUrl "https://github.com/bodrumundenizi-beep/free-ai-video-generator/releases/download/v5.6.0/lettucedetect-tokenizer.json"
+#endif
+#ifndef CheckerWordsSize
+  #define CheckerWordsSize "3583228"
+#endif
+#ifndef CheckerWordsSha256
+  #define CheckerWordsSha256 "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30"
+#endif

@@ -40,6 +40,15 @@ PROMO = [(os.path.join(PROMO_SRC, "scene.html"), os.path.join("vidgen", "promo")
 # Tutorial videos (5.4): their page, read from _internal/vidgen/tutorial by vidgen.tutorial.here().
 TUTORIAL = [(os.path.join(ROOT, "src", "vidgen", "tutorial", "scene.html"), os.path.join("vidgen", "tutorial"))]
 
+# 3D what-if videos (5.7): the page, the 3D kit and three.js (MIT), read from
+# _internal/vidgen/explainer by vidgen.explainer.HERE.
+EXPLAINER_SRC = os.path.join(ROOT, "src", "vidgen", "explainer")
+# textures.json: the Poly Haven texture list (CC0), so the picker can browse before anything downloads
+EXPLAINER = [(os.path.join(EXPLAINER_SRC, f), os.path.join("vidgen", "explainer")) for f in ("page.html", "textures.json")] + [
+    (os.path.join(EXPLAINER_SRC, sub, name), os.path.join("vidgen", "explainer", sub))
+    for sub in ("kit", "lib") for name in os.listdir(os.path.join(EXPLAINER_SRC, sub)) if name.endswith(".js")
+]
+
 # Example pictures of the AI looks (made with our own picture model), for the look picker.
 LOOKS_SRC = os.path.join(ROOT, "assets", "looks")
 LOOKS = [(os.path.join(LOOKS_SRC, name), os.path.join("assets", "looks"))
@@ -108,7 +117,7 @@ a = Analysis(
     # imageio reads its own version from package metadata when imported (the
     # only bundled library that does); without it the frozen app fails every
     # render with "No package metadata was found for imageio".
-    datas=[(ICON, "assets")] + MUSIC + PROMO + TUTORIAL + LOOKS + SFX + LLAMA + ESPEAK + ESRGAN + TAEF1 + BIREFNET + LAMA + copy_metadata("imageio"),
+    datas=[(ICON, "assets")] + MUSIC + PROMO + TUTORIAL + EXPLAINER + LOOKS + SFX + LLAMA + ESPEAK + ESRGAN + TAEF1 + BIREFNET + LAMA + copy_metadata("imageio"),
     hiddenimports=[
         # Imported inside a try/except in apply_window_effects(); PyInstaller's
         # scan does find it, but being explicit costs nothing.
@@ -125,6 +134,8 @@ a = Analysis(
         "vidgen.imagegen", "vidgen.board", "vidgen.cutout", "vidgen.eraser",
         # Runs the offline voice's model and the background remover; imported when needed.
         "onnxruntime",
+        # The what-if fact checker (vidgen.factcheck, 5.7) reads its word list with it: 8 MB.
+        "tokenizers",
         # Voice preview playback; imported only when Preview is clicked.
         "winsound",
     ],
@@ -140,7 +151,7 @@ a = Analysis(
         # whatever machine-learning libraries the build PC happens to have
         # (torch alone is 370 MB); none of them are used.
         "onnxruntime.transformers", "onnxruntime.quantization", "onnxruntime.tools",
-        "onnxruntime.training", "onnx", "torch", "transformers", "tokenizers",
+        "onnxruntime.training", "onnx", "torch", "transformers",
         "bitsandbytes", "numba", "llvmlite", "sympy", "huggingface_hub", "hf_xet",
         # moviepy.config calls find_dotenv() at import time, which walks the
         # filesystem upward for no benefit inside a bundle. It handles the

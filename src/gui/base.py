@@ -156,7 +156,7 @@ from vidgen.voice import generate_voiceover  # noqa: E402
 
 
 APP_NAME = "AI Video Studio"
-APP_VERSION = "5.6.0"
+APP_VERSION = "5.7.0"
 # Must match AppUserModelID in packaging/installer.iss, or a pinned taskbar
 # shortcut will not group with the running window.
 APP_MODEL_ID = "AIVideoStudio.Desktop.3"
@@ -359,6 +359,7 @@ def default_settings() -> dict:
         "audience_platform": draft.DEFAULT_PLATFORM,
         "writer_mode": "Smart writer",
         "writer_gpu": False,
+        "drawing_3d": "Auto",      # 3D what-if videos: which graphics chip draws, and how much detail
         "voice_online": False,
         "auto_cards": True,
         "story_real": True,        # picture stories: only what could happen in real life
@@ -414,6 +415,10 @@ def default_settings() -> dict:
 
 # The API keys: kept in Windows Credential Manager, never written to settings.json.
 SECRET_SETTINGS = ("api_key", "pixabay_key")
+
+
+# The 3D drawing setting: what the user sees -> what the explainer is told (vidgen.explainer.DRAWING).
+DRAWING_3D = {"Auto": "auto", "Graphics card, full detail": "strong", "Built-in graphics, light": "light"}
 
 
 def load_settings() -> dict:
@@ -472,6 +477,8 @@ def load_settings() -> dict:
     data["versions"] = 2 if str(data["versions"]) == "2" else 1
     if data["target_length"] not in pacing.TARGETS:
         data["target_length"] = pacing.DEFAULT_TARGET
+    if data["drawing_3d"] not in DRAWING_3D:
+        data["drawing_3d"] = "Auto"
     for key, allowed, fallback in AUDIENCE_SETTINGS:
         if data[key] not in allowed:
             data[key] = fallback
@@ -1261,12 +1268,11 @@ TOUR = (
 # Shown once after updating to this version (WhatsNewDialog). Short: the release notes have
 # the whole story.
 WHATS_NEW = (
-    "Better picture stories: real twists, dark endings that stay dark, and shots of the places "
-    "and things in the story, not only the main character.",
-    "AI pictures are about 40% faster and drawn while the voice is made; Fast pictures are "
-    "sharpened. Laptops: \"fewer pictures, a little slower voice\" for picture stories.",
-    "Fixed: a story on a fast PC could get stock clips, and the window went black when "
-    "maximized.",
+    "New: 3D what-if videos. Type a what-if; the app looks up the facts on Wikipedia and acts "
+    "it out in 3D in 14 places, saying honestly what the facts don't cover.",
+    "Long what-ifs (about 5 minutes) in 16:9 for YouTube, real textures from Poly Haven you can "
+    "change, and people, trees, grass and cars that look and move like the real thing.",
+    "Settings > 3D drawing picks the graphics chip; laptops get a lighter look by themselves.",
 )
 
 

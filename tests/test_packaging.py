@@ -22,7 +22,7 @@ def fetch_llama():
 
 
 def test_the_installer_downloads_exactly_the_model_the_app_accepts():
-    from vidgen import cutout, eraser, localvoice
+    from vidgen import cutout, eraser, factcheck, localvoice
 
     defines = dict(re.findall(r'#define (\w+) "([^"]*)"', read("packaging", "model.iss")))
     expected = {}
@@ -30,7 +30,8 @@ def test_the_installer_downloads_exactly_the_model_the_app_accepts():
     for prefix, model in (("Model", writer.NEW), ("Proj", writer.NEW_PROJ),
                           ("Voice", localvoice.MODEL),
                           ("Speakers", localvoice.SPEAKERS), ("Cutout", cutout.WEIGHTS),
-                          ("Eraser", eraser.WEIGHTS)):
+                          ("Eraser", eraser.WEIGHTS), ("Checker", factcheck.WEIGHTS),
+                          ("CheckerWords", factcheck.WORDS)):
         expected |= {prefix + "File": model.file, prefix + "Url": model.url,
                      prefix + "Size": str(model.size), prefix + "Sha256": model.sha256}
     assert defines == expected

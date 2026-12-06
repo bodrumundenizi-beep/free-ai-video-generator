@@ -166,3 +166,135 @@ def facts(idea: str, http=None) -> tuple[str, list[str]]:
         return "\n\n".join(parts), titles
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return "", []
+
+
+# ---- facts for a what-if (5.7): numbered sentences, as the what-if add-on was trained on ----
+WHATIF_PAGES = 4     # pages read per what-if
+WHATIF_FACTS = 12    # sentences given to the writer (training used 12)
+# Pages about a film, game or song of the same name: "lightning" found a video game (2026-11-26).
+_MEDIA = re.compile(r"\((?:[^)]*\b(?:film|video game|game|album|song|band|novel|tv series|series|"
+                    r"magazine|company|comics|character|manga|book|disambiguation)\b[^)]*)\)", re.I)
+_WHATIF = re.compile(r"^\s*(?:what\s+(?:would\s+happen\s+)?if|imagine\s+(?:if)?)\s+|\?+\s*$", re.I)
+_STOP = set("what would happen your with when really does into from only that this they them their "
+            "there about then just like have been more most much very also than some could even "
+            "other these first where which while after before because people thing things make "
+            "made being through until once each every many suddenly stopped".split())
+# Sentences that say what happens are what a chain is built from; history and rules aren't
+# ("In 1912, the first electric traffic light...", "Fire codes regulate...": 2026-12-04 test).
+# Killings and self-harm: kept out of a what-if unless the idea is about them. The writer named
+# two school shootings for "student behaviour", and "parental anxiety" brought "anxiety can cause
+# self-harm or suicide" into a video about one big school (2026-12-05).
+_GRIM = re.compile(r"\b(suicid\w*|self-harm\w*|massacre\w*|(?:school|mass|gun) shootings?|murder\w*|rape[ds]?|genocide\w*|"
+                   r"terroris[mt]\w*|mass killing\w*)\b", re.I)
+_CAUSE = re.compile(r"\b(because|caus\w*|lead\w* to|result\w*|without|prevent\w*|so that|if|when|"
+                    r"unless|can|cannot|could|may|die\w*|death|kill\w*|injur\w*|damag\w*|burn\w*|"
+                    r"explo\w*|danger\w*|risk\w*|toxic|harm\w*|fail\w*|collaps\w*|loss|lose|lost|"
+                    r"suffocat\w*|unconscious\w*|freez\w*|melt\w*|spread\w*|trigger\w*)\b", re.I)
+_HISTORY = re.compile(r"\b(1[0-9]{3}|20[0-2][0-9]|century|centuries|invent\w*|patent\w*|first introduced|"
+                      r"founded|named after|regulat\w*|codes?|standards?|database)\b", re.I)
+
+
+def _words(text: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in _STOP}
+
+
+def _sentences(extract: str) -> list[tuple[str, bool]]:
+    """(sentence, is it from the introduction) for every plain sentence of 40-260 characters."""
+    out = []
+    for n, part in enumerate(plain_sections(extract)):
+        body = re.sub(r"\s+", " ", part.split(": ", 1)[-1] if n else part)
+        for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", body):
+            if 40 <= len(s) <= 260 and "=" not in s:
+                out.append((s, n == 0))
+    return out
+
+
+_NOT_TOPIC = set("a an the my your our their his her its i you we they he she it me us them this that "
+                 "these those every each all any some no none of in on at to for from by with into onto "
+                 "over under and or but if then would could should will can was were is are be been "
+                 "being had have has did do does what happen happens happened suddenly never always "
+                 "just only still forever stopped stop broke went got get became become instead "
+                 "city world day time life people person thing everyone everything someone year way "
+                 "place country minute minutes hour hours second seconds exist exists existed existence "
+                 "anymore longer turned turn own could".split())
+
+
+def _topics(topic: str) -> list[str]:
+    """Runs of 3, 2 and 1 words from the idea that could be page names, longest first:
+    'every traffic light in a city broke' -> 'traffic light', 'traffic', 'light'."""
+    ws = re.findall(r"[a-z][a-z'-]*", topic.lower())
+    out = []
+    for n in (3, 2, 1):
+        for i in range(len(ws) - n + 1):
+            run = ws[i:i + n]
+            if not any(w in _NOT_TOPIC for w in run) and all(len(w) > 2 for w in run):
+                out.append(" ".join(run))
+    return list(dict.fromkeys(out))
+
+
+def _pages_named(http, names: list[str]) -> list[str]:
+    """The names that are real articles (after redirects, not disambiguation pages), in order."""
+    if not names:
+        return []
+    found = http.get(API, params={"action": "query", "titles": "|".join(n[:1].upper() + n[1:] for n in names[:50]),
+                                  "redirects": 1, "prop": "pageprops", "ppprop": "disambiguation",
+                                  "format": "json"}, headers=HEADERS, timeout=TIMEOUT).json()["query"]
+    to = {r["from"].lower(): r["to"] for r in found.get("normalized", []) + found.get("redirects", [])}
+    for _ in range(2):   # normalized, then redirected
+        to = {k: to.get(v.lower(), v) for k, v in to.items()}
+    good = {p["title"] for p in found.get("pages", {}).values()
+            if "missing" not in p and "invalid" not in p and "disambiguation" not in p.get("pageprops", {})}
+    out = []
+    for n in names:
+        t = to.get(n.lower(), n[:1].upper() + n[1:])
+        if t in good and t not in out:
+            out.append(t)
+    return out
+
+
+def whatif_facts(question: str, http=None, suggested: list[str] | None = None,
+                 skip=()) -> tuple[list[str], list[str]]:
+    """(12 sentences for the what-if writer, in page order, and the pages they came from);
+    ([], []) when the web can't be reached. The pages: ``suggested`` (the writer's wiki_pages)
+    that exist, then the idea's own nouns when Wikipedia has
+    an article of that name (full-text search found "Percy Jackson" for lightning and "Friends"
+    for a sofa fire, 2026-12-04), then search hits that aren't a film, game or song. Sentences
+    sharing the idea's words come first, then ones that say what causes what. ``skip``: sentences
+    not to give again (a long what-if's earlier parts already used them)."""
+    http = http or requests
+    topic = _WHATIF.sub("", question).strip() or question
+    words = _words(topic)
+    try:
+        named = _pages_named(http, list(suggested or []))
+        if len(named) < 2:   # the idea's nouns only when the writer's pages are missing: they add "Miss", "Caught"
+            named += _pages_named(http, _topics(topic))
+        grim = bool(_GRIM.search(question))   # the idea itself is about it: then its facts are on topic
+        titles = []
+        for t in named:   # a word inside a page already picked adds little: "traffic" after "Traffic light"
+            if not any(t.lower() in u.lower() for u in titles) and (grim or not _GRIM.search(t)):
+                titles.append(t)
+        if len(titles) < WHATIF_PAGES:
+            found = http.get(API, params={"action": "query", "list": "search", "format": "json",
+                                          "srsearch": search_words(topic), "srlimit": 6},
+                             headers=HEADERS, timeout=TIMEOUT).json()
+            titles += [h["title"] for h in found["query"]["search"] if h["title"] not in titles
+                       and not _MEDIA.search(h["title"]) and not h["title"].lower().startswith("list of")
+                       and (grim or not _GRIM.search(h["title"]))
+                       and _words(h["title"]) & words]   # a hit must be about one of the idea's words
+        titles = titles[:WHATIF_PAGES]
+        pool = []
+        for title in titles:
+            pool += [(s, intro, title) for s, intro in _sentences(_extract(http, title))]
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return [], []
+    seen, unique = set(skip), []
+    for item in pool:
+        if item[0] not in seen and (grim or not _GRIM.search(item[0])):
+            seen.add(item[0])
+            unique.append(item)
+    score = lambda i: (min(len(_words(unique[i][0]) & words), 2) * 1.5   # on topic (more shared words add little)
+                       + min(len(_CAUSE.findall(unique[i][0])), 3)              # says what happens
+                       - 2 * bool(_HISTORY.search(unique[i][0])) + unique[i][1] * .5)
+    best = sorted(sorted(range(len(unique)), key=lambda i: -score(i))[:WHATIF_FACTS])
+    used = [t for t in titles if any(unique[i][2] == t for i in best)]
+    return [unique[i][0] for i in best], used

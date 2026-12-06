@@ -127,6 +127,52 @@ STORY_LORA = Model(
 )
 _lora_failed = False   # fetched once per run at most: offline, every story would wait for it
 
+# 5.7: an add-on for Qwen3-VL 4B trained on 990 what-if chains written only from numbered
+# Wikipedia facts (plan 5.7/4). Exam on 50 held-out ideas: 90% of cited steps supported, no
+# absurd claims, answers 2.5x faster. Fetched the first time a what-if is written; uploaded to
+# the release by hand, like the story add-on.
+WHATIF_LORA = Model(
+    name="what-if writer add-on",
+    file="whatif-lora-v1.gguf",
+    url="https://github.com/bodrumundenizi-beep/free-ai-video-generator/releases/download/"
+        "v5.7.0/whatif-lora-v1.gguf",
+    size=66_094_912,
+    sha256="7340dbbe10594a71ca41eeb2da3ec2b3d6a9d880a40bb69c2af8a9bd5eceefe3",
+    licence="Apache 2.0",
+)
+_whatif_failed = False
+# Word for word the system prompt the add-on was trained with: a different one weakens it.
+WHATIF_PROMPT = (
+    "You explain a crazy 'what if' for a short video. Use ONLY the numbered Facts. Write 3 to 6 "
+    "steps, each following from the one before: what happens first, then, and then. Every step "
+    "lists the numbers of the Facts it is based on in \"because\". Never add anything the Facts "
+    "don't support; if they support nothing, give one step saying honestly that nobody knows. "
+    "Answer as JSON.")
+WHATIF_SCHEMA = {"type": "object", "required": ["steps"], "properties": {"steps": {
+    "type": "array", "minItems": 1, "maxItems": 8, "items": {
+        "type": "object", "required": ["text", "because"], "properties": {
+            "text": {"type": "string"}, "because": {"type": "array", "items": {"type": "integer"}}}}}}}
+
+# The Wikipedia pages a what-if's facts come from. Full-text search alone found "Percy Jackson"
+# for lightning and "Friends" for a sofa fire (2026-12-04); the model knows page names well.
+# No example page names: the model copied them into unrelated ideas ("Hypothermia" for a candle fire).
+WIKI_PAGES_PROMPT = (
+    "Name the English Wikipedia articles whose facts best explain what would really happen in "
+    "this 'what if': first the event or danger itself, then what it causes. Only articles about "
+    "things in this idea. Use exact article titles, most useful first, at most 4.")
+WIKI_PAGES_SCHEMA = {"type": "object", "required": ["pages"], "properties": {"pages": {
+    "type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 60}}}}
+
+# 5.7 long what-ifs (~5 min): the real things the idea would affect, in the order they'd happen;
+# each becomes a part with its own facts. Asked for as 2-5 word names: asked for whole
+# questions, the plain model made up twists (a floating island, an AI teacher, a dance exam).
+WHATIF_OUTLINE_PROMPT = (
+    "List the {n} real things this what-if would affect, in the order they would happen, from the "
+    "first moment to years later. Each is 2 to 5 plain words naming a real thing (a place, a group of "
+    "people, a need, a danger, a cost). Nothing made up, no jokes, no two alike.")
+WHATIF_OUTLINE_SCHEMA = {"type": "object", "required": ["parts"], "properties": {"parts": {
+    "type": "array", "minItems": 3, "maxItems": 12, "items": {"type": "string", "maxLength": 40}}}}
+
 SERVER_EXE = "llama-server.exe"
 GPU_LAYERS = "99"  # more layers than the model has: all of it on the graphics card
 CONTEXT = 4096  # tokens the model can hold: instructions, the text and its answer
@@ -1451,6 +1497,41 @@ def story_lora(should_stop=None) -> str | None:
     return model_path(STORY_LORA)
 
 
+def whatif_lora(should_stop=None) -> str | None:
+    """The what-if add-on's path, fetched if missing; None without Qwen3-VL 4B or when it could
+    not be fetched (what-ifs are then written by the plain model, from the same facts)."""
+    global _whatif_failed
+    if not upgraded():
+        return None
+    if not installed(WHATIF_LORA):
+        if _whatif_failed:
+            return None
+        try:
+            download(should_stop=should_stop, model=WHATIF_LORA)
+        except WriterError:
+            _whatif_failed = True
+            return None
+    return model_path(WHATIF_LORA)
+
+
+def parse_whatif(content: str, n_facts: int) -> list[dict]:
+    """The chain as [{"text", "because"}]. A fact number that doesn't exist is dropped, so a
+    step can't point at nothing; a step left with no facts is an honest "facts don't say"."""
+    try:
+        steps = json.loads(content)["steps"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise WriterError("The Smart writer's answer could not be read.") from exc
+    chain = []
+    for s in steps:
+        text = str(s.get("text") or "").strip() if isinstance(s, dict) else ""
+        if text:
+            because = [i for i in s.get("because") or [] if isinstance(i, int) and 1 <= i <= n_facts]
+            chain.append({"text": text, "because": sorted(set(because))})
+    if not chain:
+        raise WriterError("The Smart writer gave no steps for this what-if.")
+    return chain
+
+
 def _launch(exe: str, model_file: str, port: int, gpu: bool = False, lora: str | None = None):
     """Start llama.cpp, reachable from this PC only, with no window of its own. ``lora`` is
     loaded switched off: each request says whether it is used (Session._ask)."""
@@ -1634,6 +1715,49 @@ class Session:
             return str(json.loads(content).get("hook") or "")
         except ValueError as exc:
             raise WriterError("The Smart writer's answer could not be read.") from exc
+
+    def wiki_pages(self, question: str) -> list[str]:
+        """Up to 4 Wikipedia article titles for a what-if's facts (webfacts.whatif_facts checks
+        they exist). Temperature 0, plain model: the same idea asks for the same pages. Only a
+        hint: an answer that can't be read gives none (the facts then come from the idea's nouns)."""
+        content = self._ask(WIKI_PAGES_PROMPT, [("user", question.strip())], WIKI_PAGES_SCHEMA, 200, 0.0)
+        try:
+            pages = json.loads(content)["pages"]
+        except (ValueError, KeyError, TypeError):
+            return []
+        return [p.strip() for p in pages if isinstance(p, str) and p.strip()][:4]
+
+    def whatif_outline(self, question: str, parts: int = 12) -> list[str]:
+        """What a long what-if would affect, in story order: short names ("teacher workload").
+        Plain model, temperature 0. Repeats and empty names are dropped."""
+        content = self._ask(WHATIF_OUTLINE_PROMPT.format(n=parts), [("user", question.strip())], WHATIF_OUTLINE_SCHEMA, 400, 0.0)
+        try:
+            asked = json.loads(content)["parts"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise WriterError("The Smart writer's answer could not be read.") from exc
+        out = []
+        for part in asked:
+            text = " ".join(str(part).split()).strip(" .?!")
+            if text and text.lower() not in (o.lower() for o in out):
+                out.append(text)
+        return out[:parts]
+
+    def what_if(self, question: str, facts: list[str]) -> list[dict]:
+        """A what-if chain built only from ``facts`` (sentences, numbered here from 1), in the
+        exact format the what-if add-on was trained on. Temperature 0: the same facts give the
+        same chain, and the add-on was judged that way."""
+        if not facts:
+            raise WriterError("A what-if needs facts to work from.")
+        addon = whatif_lora(self.should_stop)
+        if addon and addon != self._lora:   # one add-on at a time: loaded when the model starts
+            self.close()
+            self._lora = addon
+        asked = question.strip() + "\n\nFacts:\n" + "\n".join(
+            f"[{i}] {f.strip()}" for i, f in enumerate(facts, 1))
+        _check_fits(asked, 700)
+        content = self._ask(WHATIF_PROMPT, [("user", asked)], WHATIF_SCHEMA, 700, 0.0,
+                            lora=addon is not None and addon == self._lora)
+        return parse_whatif(content, len(facts))
 
     def _ask(self, system: str, turns: list[tuple[str, str]], schema: dict,
              max_tokens: int, temperature: float = 0.6, lora: bool = False) -> str:
@@ -1990,7 +2114,9 @@ class Session:
         ``real``: only what could happen in real life, else anything goes."""
         facts, source = "", "Smart writer (picture story)"
         lora = story_lora(self.should_stop)
-        if lora and lora != self._lora:   # loaded the next time the model starts
+        # Loaded the next time the model starts; with no story add-on, another loaded add-on
+        # (the what-if one) is taken out, so a story never runs through it.
+        if lora != self._lora and (lora or self._lora):
             self.close()
             self._lora = lora
         if web and true_story(idea):

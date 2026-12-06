@@ -13,6 +13,7 @@ voiceover, and renders a 1080p or 720p MP4 in portrait or landscape.
 </p>
 
 ## Features
+- **3D what-if videos:** Type a what-if ("What if an asteroid hit the Earth?"); the app reads the facts on Wikipedia, works out what would happen from those facts only, and acts it out in 3D in one of 14 places. Steps the facts don't cover say so honestly. Short (9:16) or long (about 5 minutes, 16:9). See [3D what-if videos](#3d-what-if-videos).
 - **Picture stories:** Type an idea ("a car follows a woman home at midnight") and get a narrated story video: every scene drawn in one look with the same main character, one big word on screen at a time. Say what must happen and how it ends, if you like.
 - **Paste text, get a video:** On Home, press **Make new video**, paste an article, a tip or your notes and press **Make video**.
 - **Storyboard:** See the video as a card per scene before it is made. Change a line, swap a clip, make another AI picture, reorder scenes, and hear any line read out.
@@ -87,7 +88,7 @@ You can confirm you have the real file by checking its hash against
 `SHA256SUMS.txt` on the release page:
 
 ```powershell
-Get-FileHash .\AIVideoStudio-5.6.0-setup.exe -Algorithm SHA256
+Get-FileHash .\AIVideoStudio-5.7.0-setup.exe -Algorithm SHA256
 ```
 
 ## The quick way
@@ -778,6 +779,34 @@ one big word on screen at a time. Made on your PC with the Smart writer and AI p
 - The story is read in the Storyboard before it is made: change any line, the look or the
   quality there.
 
+## 3D what-if videos
+
+**Make new video → 3D what-if.** Type a what-if, or pick an example. The app looks up the
+facts on Wikipedia (only the search words leave your PC), the Smart writer works out what would
+happen **from those facts only**, and it is acted out in 3D by a presenter in one of 14 places:
+home, elevator, street, outdoors, space, lab, inside the body, underwater, classroom, airplane,
+arctic, desert, castle and hospital. Made on your PC.
+
+- **Honest steps:** each step shows the facts under it. When the facts don't cover something,
+  the step says so ("The facts don't say..."), and steps a fact checker isn't sure of are marked
+  in yellow, so you can check them before making the video. A tick box can say those lines short.
+- **Short or Long:** a short what-if is about a minute in 9:16. **Long (~5 min)** asks what the
+  idea would do to 12 real things ("What about the atmosphere?"), each part with its own facts,
+  and is made in **16:9** for YouTube by default (Tall 9:16 or Wide 16:9 under *Make the video*).
+- **Moving 3D, not pictures:** the presenter points, walks, looks around and shrugs; the place
+  moves too (fish, traffic, the moon's orbit, an asteroid hit); real trees, grass, flowers,
+  mountains, cars and people walking by.
+- **Textures:** some places use real textures from [Poly Haven](https://polyhaven.com) (CC0),
+  downloaded only when a video needs them (a few MB each, at most 200 MB kept). **Change
+  textures...** lets you pick any of 873 for each wall or floor, with previews.
+- **Settings → 3D drawing:** Auto (the graphics card; a lighter look on built-in graphics),
+  Graphics card full detail, or Built-in graphics light (saves battery). After a video the
+  window says which chip drew it.
+- **Written by a trained add-on:** the Smart writer gets a small what-if add-on (66 MB,
+  downloaded once), trained on 990 what-if chains written only from Wikipedia facts.
+- **Speed:** a 1-minute what-if renders in about 1.5 minutes on an RTX 4060 and about 3 minutes
+  on Intel Iris Xe built-in graphics (measured); writing it takes about 25 s and 75 s.
+
 ## Tutorials
 
 **New → Tutorial** (or **Make a tutorial** on Home). Show how you do something in any app,
@@ -976,7 +1005,7 @@ python packaging/fetch_espeak.py
 python packaging/fetch_birefnet.py
 python packaging/fetch_lama.py
 pyinstaller --noconfirm --clean packaging/ai_video_studio.spec
-"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=5.6.0 packaging\installer.iss
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=5.7.0 packaging\installer.iss
 ```
 
 That is where Inno Setup goes when installed for one user; installed for everyone, it is

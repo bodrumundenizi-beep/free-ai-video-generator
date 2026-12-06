@@ -9,6 +9,9 @@ dist/
 # Local environments
 .venv/
 venv/
+# Secrets: never commit an .env file (keys live in Windows Credential Manager)
+.env
+.env.*
 
 # Never commit a real settings file - it holds the user's Pexels API key
 settings.json

@@ -44,6 +44,7 @@ from gui.photo_windows import ImageEditor, PhotoList, change_photo_window, Draft
 from gui.thumb_editor import ThumbEditor  # noqa: F401
 from gui.promo_window import PromoDialog  # noqa: F401
 from gui.tutorial_window import TutorialDialog  # noqa: F401
+from gui.whatif_window import WhatIfDialog  # noqa: F401
 from gui.base import BUILD, CLOSING_WAIT, FlipDialog, HOLD_WAIT, KEY_PROVIDERS, RECORDINGS_DIR, TOUR, WHATS_NEW, WRITER_MODES, centre_on, mci, report_tip_failure, short_path, show_whats_new, writer_size  # noqa: F401
 # ---- moved from ai_video_studio.py, unchanged below ----
 
@@ -255,6 +256,7 @@ class App(ctk.CTk):
         self.audience = {key: s[key] for key, _allowed, _default in AUDIENCE_SETTINGS}
         self.writer_mode = s["writer_mode"]
         self.var_writer_gpu = tk.BooleanVar(value=s["writer_gpu"])
+        self.var_drawing_3d = tk.StringVar(value=s["drawing_3d"])
         self.var_voice_online = tk.BooleanVar(value=s["voice_online"])
         self.var_auto_cards = tk.BooleanVar(value=s["auto_cards"])
         self.var_story_real = tk.BooleanVar(value=s["story_real"])
@@ -306,7 +308,7 @@ class App(ctk.CTk):
                     self.var_footage_order,
                     self.var_padding, self.var_music_enabled, self.var_captions,
                     self.var_ask_save, self.var_check_updates, self.var_versions,
-                    self.var_writer_gpu, self.var_voice_online, self.var_auto_cards,
+                    self.var_writer_gpu, self.var_drawing_3d, self.var_voice_online, self.var_auto_cards,
                     self.var_story_own, self.var_ai_for, self.var_ai_look,
                     self.var_target, self.var_intro_on, self.var_intro_text,
                     self.var_outro_on, self.var_outro_text, self.var_sfx,
@@ -331,6 +333,7 @@ class App(ctk.CTk):
             **self.audience,
             "writer_mode": self.writer_mode,
             "writer_gpu": bool(self.var_writer_gpu.get()),
+            "drawing_3d": self.var_drawing_3d.get(),
             "voice_online": bool(self.var_voice_online.get()),
             "auto_cards": bool(self.var_auto_cards.get()),
             "story_real": bool(self.var_story_real.get()),
@@ -725,6 +728,9 @@ class App(ctk.CTk):
         self._door(page, self.icon("eye"), "Tutorial", "Show how you do something in any app; "
                    "it becomes a tutorial with zooms, labels and steps", lambda: TutorialDialog(self),
                    False).grid(row=3, column=1, sticky="nsew", padx=(PAD // 2, 0), pady=(PAD, 0))
+        self._door(page, self.icon("scenes"), "3D what-if", "Type a what-if: the facts come from "
+                   "Wikipedia, and what would happen is acted out in 3D", lambda: WhatIfDialog(self),
+                   False).grid(row=4, column=0, sticky="nsew", padx=(0, PAD // 2), pady=(PAD, 0))
         return page
 
     def _door(self, parent, glyph, title, line, command, accent):
@@ -1216,6 +1222,8 @@ class App(ctk.CTk):
              "from its screenshots", "Make a promo", lambda: PromoDialog(self)),
             ("eye", "Tutorial", "Show how you do something in any app; it becomes a tutorial "
              "with zooms, labels and steps", "Make a tutorial", lambda: TutorialDialog(self)),
+            ("scenes", "3D what-if", "Type a what-if: the facts come from Wikipedia, and what "
+             "would happen is acted out in 3D", "Make a what-if", lambda: WhatIfDialog(self)),
         ]
         return [f for f in found if f[1] != "My voice" or not myvoice.available()]
 
@@ -1954,6 +1962,18 @@ class App(ctk.CTk):
             gpu_row.control, text="", width=44, variable=self.var_writer_gpu,
             onvalue=True, offvalue=False, progress_color=ACCENT,
         ).pack(side="left")
+
+        drawing_row = SettingRow(
+            page, self, self.icon("resolution"), "3D drawing",
+            "Which graphics chip draws 3D what-if videos. Auto uses the graphics card and a "
+            "lighter look on built-in graphics. Built-in graphics, light saves battery")
+        drawing_row.grid(row=next(rows), column=0, sticky="ew", pady=PAD // 2)
+        ctk.CTkOptionMenu(
+            drawing_row.control, values=list(DRAWING_3D), variable=self.var_drawing_3d, width=230,
+            height=32, corner_radius=4, font=self.font_body, fg_color=FIELD_BG, button_color=FIELD_BG,
+            button_hover_color=CARD_HOVER, text_color=TEXT, dropdown_fg_color=CARD_BG,
+            dropdown_text_color=TEXT, dropdown_hover_color=CARD_HOVER, dropdown_font=self.font_body,
+            dynamic_resizing=False).pack(side="left")
 
         self.check_clips_row = SettingRow(
             page, self, self.icon("images"), "Check stock clips",

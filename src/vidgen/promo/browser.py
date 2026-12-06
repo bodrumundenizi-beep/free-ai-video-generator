@@ -118,14 +118,14 @@ class _Socket:
 class Browser:
     """One headless page, used with ``with``."""
 
-    def __init__(self, width: int, height: int, path: str | None = None, gpu: bool = False):
+    def __init__(self, width: int, height: int, path: str | None = None, gpu: bool = False, strong: bool = True):
         found = (None, path) if path else find()
         if not found:
             raise BrowserError("Promo videos need Microsoft Edge, Google Chrome or Brave on "
                                "this PC, or Windows' WebView2 (it draws the frames, offline). "
                                "None was found.")
         self.name = found[0]
-        self.path, self.width, self.height, self.gpu = found[1], width, height, gpu
+        self.path, self.width, self.height, self.gpu, self.strong = found[1], width, height, gpu, strong
         self.proc = self.ws = None
         self.profile = tempfile.mkdtemp(prefix="aivs-promo-")
         self.calls = 0
@@ -139,6 +139,8 @@ class Browser:
                 f"--window-size={self.width},{self.height}", "about:blank"]
         if not self.gpu:
             args.insert(2, "--disable-gpu")
+        elif self.strong:   # a laptop with two chips gives browsers the power-saving one unless asked
+            args.insert(2, "--force_high_performance_gpu")
         if self.name == WEBVIEW2:
             args = webhost.command(port)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -228,14 +230,14 @@ def _free_port() -> int:
 
 
 def record(page: str, size, seconds: float, out_path: str, fps: int = 30, gpu: bool = False,
-           should_stop=None, progress=None, browser_path: str | None = None) -> str:
+           should_stop=None, progress=None, browser_path: str | None = None, strong: bool = True) -> str:
     """Draw ``page`` frame by frame into an MP4 with no sound. ``progress(done, total)``."""
     from ..mastering import ffmpeg_exe
 
     width, height = size
     total = max(1, round(seconds * fps))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    with Browser(width, height, browser_path, gpu) as browser:
+    with Browser(width, height, browser_path, gpu, strong) as browser:
         browser.open(page)
         encoder = subprocess.Popen(
             [ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(fps),

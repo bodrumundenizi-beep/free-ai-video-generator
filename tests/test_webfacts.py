@@ -66,3 +66,69 @@ def test_facts_come_back_with_their_page_or_nothing_offline():
     text, titles = webfacts.facts("fastest cars", Http())
     assert titles == ["List of cars"] and "Fast car" in text
     assert webfacts.facts("fastest cars", Http(fail=True)) == ("", [])
+
+
+class Wiki:
+    """Page names that exist (some via a redirect), a disambiguation page, and full-text search
+    hits that are a video game and an unrelated album."""
+    PAGES = {"Lightning": "Lightning causes thunder because the air heats up fast. " * 1
+             + "It strikes the ground about 8 million times a day, which starts many fires.",
+             "Wildfire": "Many wildfires are started when lightning hits dry trees.",
+             "Lightning strike": "A lightning strike can stop a heart, because the current is so strong."}
+
+    def __init__(self):
+        self.asked = []
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.asked.append(dict(params))
+        if params.get("list"):
+            answer = {"query": {"search": [{"title": "Lightning (video game)"}, {"title": "Axis: Bold as Love"},
+                                           {"title": "Thunder"}, {"title": "Lightning strike"}]}}
+        elif params.get("prop") == "pageprops":
+            names = params["titles"].split("|")
+            pages, redirects = {}, []
+            for i, n in enumerate(names):
+                if n == "Wild fire":
+                    redirects.append({"from": n, "to": "Wildfire"}); n = "Wildfire"
+                pages[str(i)] = ({"title": n} if n in self.PAGES else
+                                 {"title": n, "pageprops": {"disambiguation": ""}} if n == "Never" else
+                                 {"title": n, "missing": ""})
+            answer = {"query": {"pages": pages, "redirects": redirects}}
+        else:
+            answer = {"query": {"pages": {"1": {"extract": self.PAGES.get(params["titles"], "")}}}}
+        return type("R", (), {"json": lambda self: answer})()
+
+
+def test_what_if_facts_come_from_the_suggested_and_named_pages_not_from_games():
+    facts, pages = webfacts.whatif_facts("What if lightning never existed?", Wiki(), suggested=["Wild fire", "Made up page"])
+    # the suggestion (redirected), the idea's noun, then a search hit that shares a word with the idea
+    assert pages == ["Wildfire", "Lightning", "Lightning strike"]
+    assert "Many wildfires are started when lightning hits dry trees." in facts
+    assert len(facts) == 4 and all(40 <= len(f) <= 260 for f in facts)
+    assert webfacts.whatif_facts("What if lightning never existed?", Http(fail=True)) == ([], [])
+
+
+def test_what_if_topics_are_the_idea_s_nouns():
+    assert webfacts._topics("every traffic light in a city broke")[:3] == ["traffic light", "traffic", "light"]
+
+
+class GrimWiki(Wiki):
+    PAGES = dict(Wiki.PAGES, **{
+        "Columbine High School massacre": "The school shooting left many students dead, because the gunmen planned it.",
+        "Anxiety": "Anxiety can cause depression, self-harm or suicide when it lasts a long time. "
+                   "Anxiety makes the heart beat faster because the body prepares to run."})
+
+
+def test_a_what_if_leaves_out_killings_and_self_harm_unless_it_is_about_them():
+    facts, pages = webfacts.whatif_facts("What if lightning made everyone anxious?", GrimWiki(),
+                                         suggested=["Anxiety", "Columbine High School massacre", "Lightning"])
+    assert "Columbine High School massacre" not in pages
+    assert not any("suicide" in f for f in facts) and any("heart beat faster" in f for f in facts)
+    facts, pages = webfacts.whatif_facts("What if nobody talked about suicide?", GrimWiki(), suggested=["Anxiety"])
+    assert any("suicide" in f for f in facts)   # the idea itself is about it
+
+
+def test_the_facts_a_long_what_if_already_used_are_not_given_again():
+    first, _ = webfacts.whatif_facts("What if lightning never existed?", Wiki(), suggested=["Lightning"])
+    again, _ = webfacts.whatif_facts("What if lightning never existed?", Wiki(), suggested=["Lightning"], skip=first[:1])
+    assert again == first[1:]
