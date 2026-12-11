@@ -982,6 +982,7 @@ install it separately or add it to PATH.
 git clone https://github.com/bodrumundenizi-beep/free-ai-video-generator.git
 cd free-ai-video-generator
 pip install -r requirements.txt
+pip install --no-deps -r requirements-moviepy.txt
 python src/ai_video_studio.py
 ```
 
@@ -998,6 +999,7 @@ Without it the app still runs and uses Quick split.
 
 ```bash
 pip install -r requirements.txt -r requirements-build.txt
+pip install --no-deps -r requirements-moviepy.txt
 python -m pytest
 python packaging/make_icon.py
 python packaging/fetch_llama.py

@@ -6,7 +6,6 @@ customtkinter==6.0.0
 # Promo videos' fallback renderer (WebView2 in a helper window, vidgen/promo/webhost.py)
 pywebview==6.2.1
 requests==2.34.2
-moviepy==2.1.2
 edge-tts==7.2.8
 # Runs the offline voice's model (vidgen/localvoice.py).
 onnxruntime==1.31.0
@@ -15,4 +14,11 @@ pywinstyles==1.8
 # Imported directly by the engine (frame maths, Ken Burns resampling), so pinned
 # here rather than left to whatever MoviePy happens to pull in.
 numpy==2.5.2
-pillow==13.0.0  # moviepy 2.1.2 requires pillow<11
+pillow==13.0.0
+# MoviePy itself is in requirements-moviepy.txt, installed with --no-deps: every MoviePy
+# release says pillow<11 or <12, but the app runs on Pillow 13 (all tests pass), and
+# Pillow 13 fixes 54 security alerts. These are MoviePy's other needs, pinned here instead.
+decorator==5.3.2
+imageio==2.38.2
+proglog==0.1.12
+python-dotenv==1.2.4
