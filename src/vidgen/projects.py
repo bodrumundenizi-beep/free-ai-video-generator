@@ -34,7 +34,7 @@ def folder(project_id: str) -> str:
 
 def picture_file(project_dir: str, key: str) -> str:
     """Where the AI picture for ``key`` (prompt|look|aspect) is kept in a project."""
-    name = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+    name = hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
     return os.path.join(project_dir, "pictures", f"{name}.png")
 
 
@@ -55,7 +55,7 @@ def keep_photos(project_dir: str, script: str) -> str:
         if os.path.splitext(raw)[1].lower() not in IMAGE_EXTS or not os.path.isabs(raw) \
                 or os.path.dirname(os.path.realpath(raw)) == inside:
             continue
-        name = hashlib.sha1(os.path.realpath(raw).lower().encode("utf-8")).hexdigest()[:16]
+        name = hashlib.sha1(os.path.realpath(raw).lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
         kept = os.path.join(inside, name + os.path.splitext(raw)[1].lower())
         try:
             if not os.path.isfile(kept):

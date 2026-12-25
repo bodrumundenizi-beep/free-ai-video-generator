@@ -1,0 +1,2 @@
+This test build only uses the graphics built into the processor, never an NVIDIA card.
+What used which chip is written to %APPDATA%\AI Video Studio iGPU Test\AIVideoStudio\igpu-log.txt

@@ -203,8 +203,10 @@ export function smoothen(THREE, root) {
   });
 }
 
-export function buildSet(name, {THREE, mats, seed = 1, planet = "earth", light = false}) {
-  const maker = SETS[name];
+export function buildSet(name, {THREE, mats, seed = 1, planet = "earth", light = false, crowd = null, place = null}) {
+  // the n-th person of a crowd: a realistic one (people.js, .real) when the page loaded some, else a drawn one
+  const someone = (n, look) => crowd ? crowd(n) : createPerson(THREE, look);
+  const maker = place ? H => place.build(H, place) : SETS[name];   // a photo place (kit/places.js): data, not code
   if (!maker) throw new Error(`no set "${name}"`);
   const root = new THREE.Group(); root.name = `set:${name}`;
   const rnd = R(seed * 7919 + name.length);
@@ -632,15 +634,23 @@ export function buildSet(name, {THREE, mats, seed = 1, planet = "earth", light =
   }
 
   const out = maker({THREE, mats, root, rnd, V, box, mesh, plain, glow, gradient, sun, sky, lamp, tree, bush, meadow, scatter, canvasTex,
-                     hash, sprite, fire, smoke, burst, skyGradient, along, withMoments, createPerson, weather, planet, light});
-  if (JSON.stringify(out.moments ?? []) !== JSON.stringify(MOMENTS[name] ?? []))
+                     hash, sprite, fire, smoke, burst, skyGradient, along, withMoments, createPerson, someone, weather, planet, light});
+  if (!place && JSON.stringify(out.moments ?? []) !== JSON.stringify(MOMENTS[name] ?? []))
     throw new Error(`set "${name}": its moments don't match MOMENTS`);
   smoothen(THREE, root);
   const anchors = out.anchors;   // the same object: a set with moments moves its anchors every frame
   anchors.person ??= V(0, 0, 0); anchors.look ??= V(0, 1.2, 0);
   return {root, anchors, background: out.background ?? null, fog: out.fog ?? null, exposure: out.exposure ?? 1,
-          moments: out.moments ?? [], update: out.update ?? null, fit: out.fit ?? null};
+          moments: out.moments ?? [], update: out.update ?? null, fit: out.fit ?? null, views: out.views ?? null, near: out.near ?? null,
+          environment: out.environment ?? null};
 }
+
+// Places where nobody can be (5.8): no person is shown, and the scenes without a moment's own shot tour the
+// place instead (views: [from pos, from target, to pos, to target], taken in turn). The same list as NOBODY in __init__.py.
+export const NOBODY = ["space", "inside body", "underwater"];
+
+// where a realistic person sits: the pupils' chairs and the plane's seats (metres from the chair's middle)
+const KID_Y = 0, KID_Z = 0, FLY_X = 0, FLY_Y = .05;
 
 const SETS = {
   home({THREE, root, box, mesh, bush, plain, sky, sun, lamp, gradient, V, mats, canvasTex, fire, smoke, withMoments, weather}) {
@@ -905,7 +915,7 @@ const SETS = {
       }};
   },
 
-  street({THREE, root, box, mesh, plain, glow, sky, sun, tree, canvasTex, rnd, V, hash, skyGradient, along, withMoments, createPerson, weather, light}) {
+  street({THREE, root, box, mesh, plain, glow, sky, sun, tree, canvasTex, rnd, V, hash, skyGradient, along, withMoments, someone, weather, light}) {
     box(40, .1, 8, "asphalt", 0, -.05, 6, {tile: 3});
     box(.12, .02, 1.2, plain(0xf2f2f2), 0, .01, 6);                               // lane marks
     for (let x = -18; x <= 18; x += 3) box(1.4, .012, .14, plain(0xf2f2f2), x, .006, 6);
@@ -993,7 +1003,7 @@ const SETS = {
                      [1.6, 1, 2], [1.9, -1, 7], [1.3, -1, 12], [1.75, 1, 16], [1.45, 1, 21], [1.95, -1, 25]]
       .filter((_, n) => n < behind || n >= 6 && n < (light ? 8 : 12))
       .map(([z, dir, off], n) => {
-        const p = createPerson(THREE, {shirt: any(SHIRTS), pants: any(PANTS), hair: any(HAIRS), skin: any(SKINS), hat: any(HATS),
+        const p = someone(n, {shirt: any(SHIRTS), pants: any(PANTS), hair: any(HAIRS), skin: any(SKINS), hat: any(HATS),
                                        hatColor: any(SHIRTS), glasses: Math.random() < .25, bag: Math.random() < .3 ? any(PANTS) : null});
         p.root.visible = false; root.add(p.root);
         return {p, z, dir, off, always: z < 0, speed: 1.15 + Math.random() * .4, phase: Math.random() * 5};
@@ -1038,7 +1048,7 @@ const SETS = {
           p.root.visible = always || st.on; if (!p.root.visible) return;
           const d = (st.t * speed + off) % 26;
           p.root.position.set(dir > 0 ? d - 13 : 13 - d, .12, z); p.root.rotation.y = dir * Math.PI / 2;
-          p.pose("walk", {u: .5, t: st.t * speed / 1.3 + phase, walk: 0});
+          if (p.real) p.pose("stroll", {t: st.t * speed + phase}); else p.pose("walk", {u: .5, t: st.t * speed / 1.3 + phase, walk: 0});
         });
       }},
       ...W.defs,
@@ -1171,7 +1181,7 @@ const SETS = {
     })};
   },
 
-  space({THREE, box, mesh, plain, sky, sun, root, rnd, V, mats, canvasTex, sprite, fire, burst, withMoments, planet}) {
+  space({THREE, box, mesh, plain, sky, sun, root, rnd, V, mats, canvasTex, hash, sprite, fire, burst, withMoments, planet}) {
     const dot = canvasTex(64, 64, (g, w) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, "rgba(255,255,255,.8)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
     const tint = [[1, 1, 1], [.75, .85, 1], [1, .9, .7], [1, .75, .6], [.8, .9, 1]];
@@ -1218,16 +1228,27 @@ const SETS = {
     // planet with atmosphere, a moon, the sun with a glow, asteroids near the camera
     // Earth unless the story names Mars (the red, cratered one)
     const mars = planet === "mars";
-    mesh(new THREE.SphereGeometry(9, 96, 64), mars ? mats.get("planet", 2, 1) : mats.get("earth", 1, 1), -10, -8, -40);
+    const globe = mesh(new THREE.SphereGeometry(9, 96, 64), mars ? mats.get("planet", 2, 1) : mats.get("earth", 1, 1), -10, -8, -40);
     const atmo = mesh(new THREE.SphereGeometry(9.35, 64, 48), new THREE.MeshBasicMaterial({color: mars ? 0xff9a6a : 0x4f9cff, transparent: true, opacity: mars ? .25 : .45, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false}), -10, -8, -40);
     atmo.castShadow = false;
-    const moon = mesh(new THREE.SphereGeometry(1.6, 64, 48), mats.get("rock", 2, 1), 9, 6, -26);
+    // the moon: grey, with dark plains and craters (the camera comes close)
+    const face = canvasTex(1024, 512, (g, w, h) => {
+      g.fillStyle = "#a9a7a2"; g.fillRect(0, 0, w, h);
+      const blot = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+      for (let i = 0; i < 46; i++) blot(hash(i, 80) * w, h * (.2 + hash(i, 81) * .6), 30 + hash(i, 82) * 80, "78,78,82", .35);
+      for (let i = 0; i < 420; i++) { const x = hash(i, 83) * w, y = h * (.06 + hash(i, 84) * .88), r = 2 + Math.pow(hash(i, 85), 5) * 26;
+        g.fillStyle = "rgba(70,70,74,.35)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        g.strokeStyle = "rgba(226,224,218,.55)"; g.lineWidth = Math.max(1, r * .16); g.beginPath(); g.arc(x, y, r, 2.6, 5.6); g.stroke(); }
+    });
+    const moon = mesh(new THREE.SphereGeometry(1.6, 64, 48), new THREE.MeshStandardMaterial({map: face, bumpMap: face, bumpScale: 1.5, roughness: 1}), 9, 6, -26);
     const glowTex = canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(255,244,214,1)"); gr.addColorStop(.2, "rgba(255,220,160,.6)"); gr.addColorStop(1, "rgba(255,200,120,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
     const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false}));
     sunGlow.position.set(34, 20, -50); sunGlow.scale.set(16, 16, 1); root.add(sunGlow);
+    const rocks = [];
     for (let i = 0; i < 9; i++) {
       const a = mesh(rockGeo(THREE, .15 + rnd() * .5, 1), mats.get(rnd() < .5 ? "rock" : "planet", 1, 1), (rnd() - .5) * 12, rnd() * 4 - .5, -2 - rnd() * 10);
-      a.scale.set(1, .6 + rnd() * .5, .8); a.rotation.set(rnd() * 3, rnd() * 3, 0);
+      a.scale.set(1, .6 + rnd() * .5, .8); a.rotation.set(rnd() * 3, rnd() * 3, 0); rocks.push([a, a.position.clone(), a.rotation.x, a.rotation.y]);
     }
     sky(0x4a5a80, 0x090b12, .25); const sunLight = sun(0xfff4dd, 3.2, 30, 18, -10, 10);
 
@@ -1260,7 +1281,12 @@ const SETS = {
     const exhaust = fire(0, 0, 0, 1.1, nozzle);
 
     const anchors = {person: V(0, 1.2, 0), view: [[3.5, 2, 6], [-1, .5, -6]], props: [V(1.4, 1.6, -.6)], sticker: V(-2.5, 2, -4), look: V(0, 1.5, 0)};
-    return {anchors, background: new THREE.Color(0x02030a), ...withMoments(anchors, {
+    const views = [[[3.5, 2, 6], [-4, -2, -30], [2.5, 1.6, 3], [-6, -4, -32]],          // the planet behind the asteroids
+                   [[5, 3.5, -12], [9, 6, -26], [7.4, 5.2, -17], [9, 6, -26]],            // the moon
+                   [[0, 1, -4], [-9, -7, -40], [-4, -1.5, -13], [-10, -7.5, -40]],        // down to the planet
+                   [[2, 1.4, 3], [-.6, .8, -8], [-1.6, 2, 2], [-2, -.2, -9]],             // past the asteroids
+                   [[0, 2, 2], [10, 14, -60], [0, 2, 2], [21, 25, -70]]];                 // along the Milky Way to a far galaxy
+    return {anchors, views, background: new THREE.Color(0x02030a), ...withMoments(anchors, {
       "asteroid": {run(st) {
           const f = st.on ? Math.pow(clamp((st.u - .04) / .56), 1.4) : 2, fly = st.on && f < 1;
           rock.visible = fly; trail.forEach(s => s.visible = fly);
@@ -1273,9 +1299,7 @@ const SETS = {
         },
         shot: () => [[1.6, 2.2, 5], [-6, -3, -30], [1.4, 2.1, 4.4], [-5.5, -3.2, -31]],
         part: st => (st.u < .6 ? rock.position.clone() : HIT.clone()).add(V(0, 2, 0))},
-      "drift": {   // he floats away, slowly turning
-        shot: () => [[2.4, 2.1, 4.6], [-.3, 1.6, -1], [2.5, 2.2, 4.8], [-.8, 1.9, -2.2]],
-        rig: st => { const k = smooth(0, 1, st.u); anchors.person.add(V(-1.4, .7, -3.6).multiplyScalar(k)); return {facing: facing(anchors) + 2.4 * k}; }},
+      "drift": {shot: () => [[2.2, 1.2, 2], [-.5, 1.4, -7], [-.6, 2.4, .8], [-1.6, .2, -9]]},   // floating between the asteroids
       "orbit": {run(st) {   // the moon moves along its orbit (and stays where it got to)
           moon.position.copy(onRing(st.on ? -.5 * smooth(.1, .95, st.u) : st.past ? -.5 : 0)); ring.material.opacity = .55 * st.pulse();
         },
@@ -1299,6 +1323,10 @@ const SETS = {
         },
         shot: () => [[3, 1.8, 6], rocket.position.toArray(), [2.4, 2, 5], rocket.position.toArray()],
         part: () => { rocket.updateMatrixWorld(); return rocket.localToWorld(V(0, 2.4, 0)); }},
+    }, (_sts, {t}) => {   // nothing stands still out here: the planet turns, the asteroids tumble
+      globe.rotation.y = t * .02;
+      rocks.forEach(([a, at, rx, ry], n) => { a.rotation.set(rx + t * (.1 + hash(n, 70) * .25), ry + t * .15, 0);
+        a.position.set(at.x + Math.sin(t * .2 + n) * .25, at.y + Math.cos(t * .17 + n * 2) * .2, at.z); });
     })};
   },
 
@@ -1495,7 +1523,14 @@ const SETS = {
     const anchors = {person: V(0, 2, 0), view: [[1.3, 2.1, 4.4], [0, 1.9, -5]], props: [V(1.2, 2.2, -1)], sticker: V(0, 2, -3), look: V(0, 2, -2)};
     // how far the blood has rushed by time t: slow all the time, fast in "blood flow" scenes
     const rushed = (S, t) => S.reduce((d, s) => d + ((s.moments || []).includes("blood flow") ? clamp(t - s.start, 0, s.end - s.start) : 0), 0);
-    return {anchors, background: new THREE.Color(0x2a070c), fog: new THREE.Fog(0x4a0f17, 6, 26), ...withMoments(anchors, {
+    const views = [[[1.3, 2.1, 4.4], [0, 1.9, -5], [.8, 2.1, .5], [0, 2, -9]],            // with the flow
+                   [[2, .9, 2], [-1, 2.8, -6], [1.9, 1.3, -.5], [-.8, 2.6, -8]],          // low along the wall
+                   [[-.8, 2.8, 1.5], [.3, 1.8, -8], [-.4, 2.4, -4], [.2, 1.9, -14]],      // flying down the vessel
+                   [[-2, 2.2, 1], [1.6, 2.1, -6], [-1.5, 3.1, -1], [1.2, 1.8, -8]],       // across it
+                   [[.6, 3, -2], [0, 1.9, -12], [1, 3.1, 3.5], [0, 1.9, -7]]];            // drawing back
+    // a cell that comes close to the camera shrinks away, so it never fills the picture
+    const near = eye => { for (const [c] of cells) { const k = Math.max(1e-4, smooth(.7, 1.9, c.position.distanceTo(eye))); c.scale.set(k, k, .55 * k); } };
+    return {anchors, views, near, background: new THREE.Color(0x2a070c), fog: new THREE.Fog(0x4a0f17, 6, 26), ...withMoments(anchors, {
       "blood flow": {},
       "heartbeat": {run(st) {
         const k = st.pulse(), ph = st.t % .9, beat = Math.exp(-Math.pow(ph / .07, 2)) + .7 * Math.exp(-Math.pow((ph - .26) / .07, 2));
@@ -1599,8 +1634,9 @@ const SETS = {
     for (const [cx, cy, cz, col, n, s] of [[2.5, 2.4, -4, 0xffd23f, 30, 1], [-3, 3.2, -7, 0x4aa3ff, 40, .8], [4, 4.5, -10, 0xff7a3d, 24, 1.3], [-1, 1.4, -2.5, 0xf2f2f2, 14, .7]])
       for (let i = 0; i < n; i++) fish.push([cx + (rnd() - .5) * 2.4, cy + (rnd() - .5) * 1.2, cz + (rnd() - .5) * 2.4, .4 + (rnd() - .5) * .3, s * (.8 + rnd() * .4), col]);
     const place = i => fish[i];
-    scatter(bodyGeo, plain(0xffffff, {roughness: .3, metalness: .2}), fish.length, place);
-    scatter(tailGeo, plain(0xffffff, {roughness: .4}), fish.length, place);
+    const schools = [scatter(bodyGeo, plain(0xffffff, {roughness: .3, metalness: .2}), fish.length, place),
+                     scatter(tailGeo, plain(0xffffff, {roughness: .4}), fish.length, place)];
+    schools.forEach(m => m.frustumCulled = false);
     // rising bubbles
     scatter(new THREE.SphereGeometry(.035, 10, 8), new THREE.MeshPhysicalMaterial({color: 0xffffff, transmission: .9, roughness: 0, thickness: .02}), 160,
             i => { const col = i % 8; return [-2 + col * .9 + (rnd() - .5) * .3, rnd() * 9, -3.5 - (col % 3) * 2, 0, .5 + rnd(), null]; });
@@ -1613,7 +1649,7 @@ const SETS = {
     const hemi = sky(0x7fd3ff, 0x0a3550, .9), sunL = sun(0xbff0ff, 1.2, 3, 20, 4, 14);
     const bg = skyGradient("#3fa7d6", "#0a3550"), fog = new THREE.Fog(0x0e4a6b, 5, 30);
 
-    // a school of fish circling the person
+    // a school of fish circling in front of the camera
     const school = [bodyGeo, tailGeo].map(g => { const m = new THREE.InstancedMesh(g, plain(0x3fd9c0, {roughness: .3, metalness: .4}), 40);   // teal: not like the fish already there
       m.frustumCulled = false; m.castShadow = true; m.visible = false; root.add(m); return m; });
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = V(0, 0, 0), S3 = V(1, 1, 1), UP = V(0, 1, 0);
@@ -1628,10 +1664,10 @@ const SETS = {
     for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(.045, 12, 8), plain(0x0a0a0a, {roughness: .2}), 1.62, .1, sd * .28, shark);
     const tailFin = new THREE.Group(); tailFin.position.x = -1.95; shark.add(tailFin);
     fin(.22, .9, -.25, .38, 0, .75, 0, tailFin); fin(.18, .6, -.18, -.25, 0, Math.PI - .8, 0, tailFin);
-    // breath bubbles from the person's head
+    // bubbles from a crack in the seabed
     const bubbleMat = new THREE.MeshPhysicalMaterial({color: 0xffffff, transmission: .9, roughness: 0, thickness: .02});
     const breath = Array.from({length: 24}, (_, n) => { const b = mesh(new THREE.SphereGeometry(.03 + hash(n, 35) * .03, 12, 8), bubbleMat, 0, 0, 0); b.castShadow = false; b.visible = false; return b; });
-    // the person's head torch, for the deep
+    // a diver's torch beside the camera, for the deep
     const torch = new THREE.SpotLight(0xfff2d8, 0, 14, .45, .5, 1.5); torch.position.set(0, 2.2, .7);   // ahead of the face: on top of it, it lit the breath bubbles white torch.target.position.set(0, 1.6, -6); root.add(torch, torch.target);
     // a yellow submarine with lit windows and a headlight (scaled to nothing when away: it carries lights)
     const sub = new THREE.Group(); root.add(sub); sub.scale.setScalar(1e-4);
@@ -1645,7 +1681,12 @@ const SETS = {
     sprite(0xfff4d6, {parent: sub}).position.set(2.15, 0, 0);
 
     const anchors = {person: V(0, 1, 0), view: [[3, 1.8, 5.5], [0, 1.2, -4]], props: [V(1.4, .3, -1)], sticker: V(-2.4, 1, -3.5), look: V(0, 1.4, -2)};
-    return {anchors, background: bg.tex, fog, ...withMoments(anchors, {
+    const views = [[[3, 1.8, 5.5], [0, 1.2, -4], [2, 1.6, 2.5], [-.5, 1.2, -6]],          // over the reef
+                   [[-1.2, 1.9, -1], [-4.5, 1, -8], [-2.6, 1.5, -2.6], [-4.6, .9, -8]],   // the wreck
+                   [[.2, 2, .6], [2.5, 2.3, -4], [1.1, 2.3, .2], [2.4, 2.5, -4.6]],       // a school of fish
+                   [[1.2, .7, 2], [-1, .4, -4], [-.8, .65, .8], [-1, .5, -5]],            // low over the corals
+                   [[0, .8, 1], [0, 4, -9], [0, 1.4, 0], [0, 8, -13]]];                   // up to the light
+    return {anchors, views, background: bg.tex, fog, ...withMoments(anchors, {
       "go deep": {run(st) {   // the light fades to almost black; the head torch comes on
         const k = st.hold(.05, .85);
         bg.set(along([0x3fa7d6, 0x06121f], k), along([0x0a3550, 0x01040a], k)); fog.color.copy(along([0x0e4a6b, 0x020a14], k)); fog.far = 30 - 14 * k;
@@ -1664,7 +1705,7 @@ const SETS = {
         }
         school.forEach(m => m.instanceMatrix.needsUpdate = true);
       }},
-      "shark": {run(st) {   // swims past behind the person, left to right
+      "shark": {run(st) {   // swims past, left to right
           shark.visible = st.on; if (!st.on) return;
           const a = -2.6 + 2.1 * st.u, r = 3.8;
           shark.position.set(Math.cos(a) * r, 1.35 + Math.sin(st.t * .8) * .15, -3.2 + Math.sin(a) * r * .7);   // below the yellow school
@@ -1674,11 +1715,11 @@ const SETS = {
         shot: () => [[3, 1.7, 5], [0, 1.6, -3.5], [2.6, 1.7, 4.4], shark.position.clone().lerp(V(0, 1.6, -1), .5).toArray()],
         part: () => shark.position.clone().add(V(0, 1.1, 0))},
       "bubbles": {run(st) {
-          const on = st.pulse() > 0, head = anchors.person.clone().add(V(0, 1.65, .12));
+          const on = st.pulse() > 0, head = V(.3, .1, -1.6);
           breath.forEach((b, n) => { b.visible = on; if (!on) return; const life = (st.t * .5 + hash(n, 36)) % 1;
-            b.position.copy(head).add(V(Math.sin(life * 12 + n) * .06 * life, life * 3.2, Math.cos(life * 9 + n) * .06 * life)); });
+            b.position.copy(head).add(V(Math.sin(life * 12 + n) * .18 * life, life * 3.2, Math.cos(life * 9 + n) * .18 * life)); });
         },
-        part: () => anchors.person.clone().add(V(0, 2.6, 0))},
+        shot: () => [[1.4, .9, 2.2], [.1, 1, -2], [1, 1.3, 1.4], [.2, 1.9, -2]], part: () => V(.3, 2.9, -1.6)},
       "submarine": {run(st) {
           sub.scale.setScalar(st.on ? 1 : 1e-4); subLamp.intensity = st.on ? 30 : 0;
           if (!st.on) return;
@@ -1686,9 +1727,21 @@ const SETS = {
         },
         shot: () => [[3.5, 2, 7], [0, 2.4, -5], [3, 2, 6.2], sub.position.clone().lerp(V(0, 1.6, -2), .15).toArray()],
         part: () => sub.position.clone().add(V(0, 1.9, 0))},
+    }, (_sts, {t}) => {   // every school swims its own round
+      let n = 0;
+      for (const [count, way, at] of [[30, 1, 0], [40, -1, 2], [24, 1, 4], [14, -1, 1]]) {
+        const a = at + way * t * .22, dx = Math.cos(a) * 1.3, dz = Math.sin(a) * 1.3;
+        Q.setFromAxisAngle(UP, Math.atan2(-way * Math.cos(a), -way * Math.sin(a)));
+        for (let k = 0; k < count; k++, n++) {
+          const [x, y, z, , s] = fish[n];
+          P3.set(x + dx, y + Math.sin(t * .9 + n) * .06, z + dz); S3.setScalar(s); M4.compose(P3, Q, S3);
+          schools.forEach(m => m.setMatrixAt(n, M4));
+        }
+      }
+      schools.forEach(m => m.instanceMatrix.needsUpdate = true);
     })};
   },
-  classroom({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, gradient, hash, withMoments, createPerson}) {
+  classroom({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, gradient, hash, withMoments, someone}) {
     const floor = mats.get("wood planks", 1, 1); floor.color = new THREE.Color(0xd9c4a3);
     box(10, .1, 9, floor, 0, -.05, 0, {tile: 2});
     const wall = mats.get("painted wall", 1, 1); wall.color = new THREE.Color(0xf1e6c8);
@@ -1751,9 +1804,11 @@ const SETS = {
     }
     // classmates (sitting: lowered, their legs under the chair) who raise their hands
     const kids = SEATS.filter((_, i) => i % 3 !== 1 || i === 4).map((at, n) => {
-      const p = createPerson(THREE, {shirt: [0xe8456b, 0x3fa34d, 0xf2c12e, 0x8a5cd8, 0xff8c2e, 0x2bb3c0, 0xffffff, 0xd8342b, 0x4a7bd8][n % 9],
+      const p = someone(n, {shirt: [0xe8456b, 0x3fa34d, 0xf2c12e, 0x8a5cd8, 0xff8c2e, 0x2bb3c0, 0xffffff, 0xd8342b, 0x4a7bd8][n % 9],
         pants: [0x2a3140, 0x5b4636, 0x1d1d1d][n % 3], hair: [0x2e2018, 0x8a5a2b, 0x111111, 0xc99a5a][n % 4], skin: [0xe0a47c, 0x8d5a3b, 0xf1c6a5, 0xc68a62][n % 4]});
-      p.root.scale.setScalar(.78); p.root.position.set(at.x, -.22, at.z); p.root.rotation.y = Math.PI; p.root.visible = false; root.add(p.root);
+      if (p.real) p.root.position.set(at.x, KID_Y, at.z + KID_Z);   // really sitting on the chair
+      else { p.root.scale.setScalar(.78); p.root.position.set(at.x, -.22, at.z); }
+      p.root.rotation.y = Math.PI; p.root.visible = false; root.add(p.root);
       return {p, n};
     });
     // a paper plane thrown from the back row to the front
@@ -1779,7 +1834,8 @@ const SETS = {
       "hands up": {run(st) {
           const up = st.on ? smooth(.1, .3, st.u) : 0;
           kids.forEach(({p, n}) => { p.root.visible = p.root.visible || up > 0;
-            p.pose(up > 0 && (n % 2 === 0 || st.u > .5) ? "cheer" : "stand", {u: st.on ? st.u : 0, t: st.t + n * .3, since: st.since - n * .15, mood: "happy"}); });
+            if (p.real) p.pose(n % 3 === 2 ? "sit" : "hand up", {u: clamp(st.u - n % 4 * .05), t: st.t + n * 2, mood: "happy"});
+            else p.pose(up > 0 && (n % 2 === 0 || st.u > .5) ? "cheer" : "stand", {u: st.on ? st.u : 0, t: st.t + n * .3, since: st.since - n * .15, mood: "happy"}); });
         },
         shot: () => [[-3.9, 2.3, -3.5], [-.4, 1, 1.3], [-3.6, 2.2, -3.2], [-.2, 1, 1.4]]},   // from the board's corner: the class faces us, the person isn't in the way
       "paper plane": {run(st) {
@@ -1797,10 +1853,10 @@ const SETS = {
         shot: () => [[1.6, 2.3, -1.2], [2.9, 2.5, -4.2], [2.1, 2.4, -2.2], [2.9, 2.55, -4.2]], part: () => V(2.9, 2.95, -4.15)},
     }, (sts) => {
       // the kids sit still (facing the board) unless the hands are up
-      if (!sts["hands up"].on) kids.forEach(({p, n}) => p.pose("stand", {u: 0, t: sts["bell"].t + n * .3, since: 9, mood: "calm"}));
+      if (!sts["hands up"].on) kids.forEach(({p, n}) => p.root.visible && p.pose(p.real ? "sit" : "stand", {u: 0, t: sts["bell"].t + n * (p.real ? 2 : .3), since: 9, mood: "calm"}));
     })};
   },
-  airplane({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, hash, withMoments, createPerson}) {
+  airplane({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, hash, withMoments, someone}) {
     // a cut-away cabin: the plane flies toward -x; we look in from the aisle side (+z)
     const cabin = new THREE.Group(); root.add(cabin);   // turbulence shakes all of it
     const B = (w, h, d, m, x, y, z, o = {}) => box(w, h, d, m, x, y, z, {parent: cabin, ...o});
@@ -1837,9 +1893,9 @@ const SETS = {
     const flyers = [];
     rows.forEach((x, r) => [-1.55, -1.1, -.65].forEach((z, k) => {
       if (hash(r, k + 70) < .45) return;
-      const p = createPerson(THREE, {shirt: [0xe8456b, 0x3fa34d, 0xf2c12e, 0x8a5cd8, 0xffffff, 0x2bb3c0, 0x8a3f2a][(r + k) % 7],
+      const p = someone(flyers.length, {shirt: [0xe8456b, 0x3fa34d, 0xf2c12e, 0x8a5cd8, 0xffffff, 0x2bb3c0, 0x8a3f2a][(r + k) % 7],
         pants: [0x2a3140, 0x5b4636][(r + k) % 2], hair: [0x2e2018, 0x8a5a2b, 0x111111, 0xd8c08a][(r * 3 + k) % 4], skin: [0xe0a47c, 0x8d5a3b, 0xf1c6a5][(r + k * 2) % 3]});
-      p.root.position.set(x - .02, -.28, z); p.root.rotation.y = -Math.PI / 2; cabin.add(p.root); flyers.push(p);
+      p.root.position.set(...(p.real ? [x + FLY_X, FLY_Y, z] : [x - .02, -.28, z])); p.root.rotation.y = -Math.PI / 2; cabin.add(p.root); flyers.push(p);
     }));
     // oxygen masks over each seat, a seatbelt sign over each row
     const yellow = plain(0xf2c12e, {roughness: .5}), tube = plain(0xf4f4f4);
@@ -1880,6 +1936,7 @@ const SETS = {
         shot: () => [[2.25, 1.55, .9], [2.4, 1.36, -2.4], [2.25, 1.6, 1.3], [2.4, 1.3, -2.4]]},
     }, sts => {
       outside.offset.x = -sts["clouds"].t * (sts["landing"].past || sts["landing"].on ? .02 : .06);   // flying: the view slides by
+      flyers.forEach((p, n) => { if (p.real) p.pose("sit", {t: sts["clouds"].t + n * 2.3}); });
     })};
   },
 
@@ -2146,7 +2203,7 @@ const SETS = {
     })};
   },
 
-  hospital({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, gradient, hash, withMoments, createPerson}) {
+  hospital({THREE, root, box, mesh, plain, glow, sky, sun, lamp, V, mats, canvasTex, gradient, hash, withMoments, someone}) {
     const floor = mats.get("marble tiles", 1, 1).clone(); floor.color = new THREE.Color(0xcfd8d6);
     box(9, .1, 8, floor, 0, -.05, 0, {tile: 1});
     const wall = mats.get("painted wall", 1, 1).clone(); wall.color = new THREE.Color(0xd9ebe4);
@@ -2201,7 +2258,7 @@ const SETS = {
     const sirenR = new THREE.PointLight(0xff2020, 0, 9, 1.4), sirenB = new THREE.PointLight(0x2050ff, 0, 9, 1.4);
     sirenR.position.set(1.8, 1.8, -3.2); sirenB.position.set(3, 1.8, -3.2); root.add(sirenR, sirenB);
     // the doctor
-    const doctor = createPerson(THREE, {shirt: 0xf6f8fa, pants: 0x2d8a8a, hair: 0x3a2a1e, skin: 0xc68a62}); doctor.root.visible = false; root.add(doctor.root);
+    const doctor = someone(0, {shirt: 0xf6f8fa, pants: 0x2d8a8a, hair: 0x3a2a1e, skin: 0xc68a62}); doctor.root.visible = false; root.add(doctor.root);
     const DOOR = V(-5.4, 0, -.5), BEDSIDE = V(-1.1, 0, -1.3);
 
     const anchors = {person: V(.6, 0, -.2), view: [[3.8, 2.2, 5], [-.6, 1.2, -2]], props: [V(-.9, .8, -2.4), V(.55, 1.55, -3.1)], sticker: V(1.8, 1, -2.4), look: V(-.5, 1.2, -2), ceiling: 2.9};
@@ -2212,7 +2269,8 @@ const SETS = {
           const on = st.on || st.past; doctor.root.visible = on; if (!on) return;
           const k = st.on ? smooth(.05, .7, st.u) : 1; doctor.root.position.lerpVectors(DOOR, BEDSIDE, k);
           doctor.root.rotation.y = k < 1 ? Math.atan2(BEDSIDE.x - DOOR.x, BEDSIDE.z - DOOR.z) : .9;
-          doctor.pose(st.on && k < 1 ? "walk" : st.on ? "point" : "stand", {u: st.u, t: st.t, since: st.since, mood: "calm", walk: 0});
+          if (doctor.real && st.on && k < 1) doctor.pose("stroll", {t: k * DOOR.distanceTo(BEDSIDE)});
+          else doctor.pose(st.on && k < 1 ? "walk" : st.on ? "point" : "stand", {u: st.u, t: st.t, since: st.since, mood: "calm", walk: 0});
         },
         shot: () => [[2.4, 1.7, 3.2], [-2.6, 1.2, -1], [2.1, 1.7, 2.8], [-1.4, 1.2, -1.4]], part: () => doctor.root.position.clone().add(V(0, 2.1, 0))},
       "x-ray": {run(st) { lightbox.emissiveIntensity = 1.3 * st.hold(.08, .25); },

@@ -155,7 +155,8 @@ def read(hwnd: int, run=subprocess.run) -> list[Control]:
     return parse(result.stdout)
 
 
-_SHORTCUT = re.compile(r"(\s+|	)(ctrl|alt|shift|win)\s*\+\s*\S+(\s*\+\s*\S+)*$", re.I)
+# A key is "+" or a run without "+": with \S+ a long "Ctrl+a+a+...+a x" took minutes (CodeQL py/redos).
+_SHORTCUT = re.compile(r"(\s+|	)(ctrl|alt|shift|win)\s*\+\s*(\+|[^\s+]+)(\s*\+\s*(\+|[^\s+]+))*$", re.I)
 
 
 def clean_name(name: str) -> str:

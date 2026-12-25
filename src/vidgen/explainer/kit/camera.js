@@ -60,10 +60,15 @@ const SHOTS = {
   "crane up": f => [[at(f.body, f.dir, FULL, .3), f.body], [at(f.body, f.dir, FULL * 1.4, 2.4), lerp3(f.body, f.sticker, .6)]],
 };
 
+// a place whose floor is full (cinema seats, a pool): only from the waist up, or the person would stand on them
+const WAIST = [
+  f => [[at(f.body, f.dir, 2.35, .45), add(f.body, [0, .33, 0])], [at(f.body, f.dir, 2, .45), add(f.body, [0, .36, 0])]],
+  f => [[at(f.body, turn(f.dir, -.14), 2.1, .5), add(f.body, [0, .36, 0])], [at(f.body, turn(f.dir, .14), 2.1, .5), add(f.body, [0, .36, 0])]]];
+
 export function shot(move, anchors, u, aspect = 9 / 16) {
   // a set lists the moves that would put the camera inside its furniture (anchors.avoid)
   if ((anchors.avoid || []).includes(move)) move = "medium";
-  const f = frame(anchors, aspect), [[p0, t0], [p1, t1]] = (SHOTS[move] || SHOTS.medium)(f), k = ease(u);
+  const f = frame(anchors, aspect), [[p0, t0], [p1, t1]] = (anchors.waist && move !== "close" ? WAIST[MOVES.indexOf(move) % 2] || WAIST[0] : SHOTS[move] || SHOTS.medium)(f), k = ease(u);
   const pos = under(f, lerp3(p0, p1, k));
   let target = lerp3(t0, t1, k);
   if (aspect > 1) {   // turn the camera to the right (its right is (-z, 0, x) of where it looks)

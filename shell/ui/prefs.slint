@@ -1,0 +1,254 @@
+// Settings: the list of pages on the left, the chosen page's rows on the right. The engine (prefs.py) says
+// what the rows are; this only draws them.
+import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme, Glyph, MainButton, QuietButton, BigButton, LinkButton, Segmented, Heading, Field, TextBox, Switch, ValueLink, Card } from "base.slint";
+
+export struct PrefButton { act: string, text: string, enabled: bool }
+export struct PrefRow {
+    key: string, head: bool, warn: bool, glyph: string, label: string, line: string, hint: string,
+    has-switch: bool, on: bool, options: [string], pick: int, has-options: bool, choice: string, has-choice: bool,
+    has-field: bool, field-key: string, value: string, placeholder: string, secret: bool,
+    state: string, tone: string, buttons: [PrefButton],
+}
+
+export global Prefs {
+    in property <string> page: "footage";
+    in property <string> intro;
+    in property <[PrefRow]> rows;
+    in property <string> version;
+    in property <string> update;
+    in property <string> update-tone;
+    in property <bool> update-busy;
+    in-out property <length> scroll;
+    callback open(string);
+    callback flip(string, bool);
+    callback pick(string, int);
+    callback choose(string, length, length);
+    callback typed(string, string);
+    callback act(string);
+    callback go(string);
+    // Try it
+    in-out property <string> try-words;
+    in property <image> try-pic;
+    in property <bool> try-has;
+    in property <string> try-text;
+    in property <string> try-tone;
+    in property <bool> try-busy;
+    in property <bool> try-able;
+    callback try-save();
+    // Advanced
+    in-out property <string> script;
+    in property <string> script-title;
+    in property <string> script-mistake;
+    in property <bool> script-plain;
+    callback script-typed(string);
+    callback script-use(bool);
+    callback script-as-text();
+}
+
+component PageItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> small;
+    callback clicked;
+    height: 36px; border-radius: 6px;
+    background: selected ? Theme.nav-selected : (ta.has-hover ? Theme.nav-hover : transparent);
+    accessible-role: tab; accessible-label: root.label; accessible-action-default => { root.clicked(); }
+    Rectangle { x: 3px; width: 3px; border-radius: 2px; height: selected ? 16px : 0px; background: Theme.ink; animate height { duration: Theme.fast; easing: ease-out; } }
+    Glyph { x: 15px; text: root.glyph; color: selected ? Theme.ink : Theme.text; }
+    if !root.small: Text { x: 44px; text: root.label; color: Theme.text; font-size: 13px; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Controls inherits HorizontalLayout {
+    in-out property <PrefRow> r;
+    in property <length> most;         // no box is wider than this
+    in-out property <string> value;
+    property <bool> shown;
+    spacing: 10px; alignment: end;
+    if r.state != "": VerticalLayout { alignment: center; Text {
+        text: r.state; font-size: 13px; overflow: elide; max-width: root.most;
+        color: r.tone == "good" ? Theme.ink : r.tone == "bad" ? Theme.red : Theme.muted; } }
+    if r.has-switch: VerticalLayout { alignment: center; Switch { label: r.label; on: r.on; toggled(v) => { Prefs.flip(r.key, v); } } }
+    if r.has-field: VerticalLayout { alignment: center; Field {
+        width: min(root.most, r.has-switch ? 240px : 280px); hint: r.placeholder; secret: r.secret && !root.shown;
+        text <=> root.value; edited(t) => { Prefs.typed(r.field-key, t); } } }
+    if r.secret: VerticalLayout { alignment: center; Rectangle {
+        width: 34px; height: 32px; border-radius: 6px; background: eye.has-hover ? Theme.card-hover : Theme.field; border-width: 1px; border-color: Theme.field-border;
+        accessible-role: button; accessible-label: root.shown ? "Hide the key" : "Show the key"; accessible-action-default => { root.shown = !root.shown; }
+        Glyph { text: root.shown ? "\u{ed1a}" : "\u{e890}"; font-size: 14px; color: Theme.muted; }
+        eye := TouchArea { mouse-cursor: pointer; clicked => { root.shown = !root.shown; } } } }
+    if r.has-options: VerticalLayout { alignment: center; Segmented { options: r.options; selected: r.pick; picked(i) => { Prefs.pick(r.key, i); } } }
+    if r.has-choice: VerticalLayout { alignment: center; ValueLink { text: r.choice; clicked(x, y) => { Prefs.choose(r.key, x, y); } } }
+    for b in r.buttons: VerticalLayout { alignment: center; QuietButton { text: b.text; opacity: b.enabled ? 1 : 0.4; clicked => { if (b.enabled) { Prefs.act(b.act); } } } }
+}
+
+component Row inherits VerticalLayout {
+    in-out property <PrefRow> r;
+    in-out property <string> value;
+    in property <length> room;
+    // wide controls go under the words when there is no room beside them
+    property <bool> stacked: room < 560px || (r.has-options && room < 780px);
+    if r.head: Text { text: r.label; font-size: 13px; font-weight: 700; color: Theme.muted; height: 40px; vertical-alignment: center; }
+    if r.warn: Rectangle {
+        border-radius: 10px; background: Theme.card;
+        HorizontalLayout {
+            padding: 16px; spacing: 14px;
+            VerticalLayout { alignment: start; Glyph { text: r.glyph; font-size: 15px; color: Theme.warn; } }
+            Text { text: r.label; font-size: 13px; color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+    }
+    if !r.head && !r.warn: Rectangle {
+        border-radius: 10px; background: Theme.card;
+        VerticalLayout {
+            padding-left: 18px; padding-right: 18px; padding-top: 14px; padding-bottom: 14px; spacing: 12px;
+            HorizontalLayout {
+                spacing: 16px; min-height: 36px;
+                VerticalLayout { alignment: center; Glyph { text: r.glyph; font-size: 15px; color: Theme.muted; width: 18px; } }
+                VerticalLayout {
+                    alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 60px;
+                    Text { text: r.label; font-size: 13px; color: Theme.text; overflow: elide; }
+                    if r.line != "": Text { text: r.line; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+                }
+                if !root.stacked: Controls { r <=> root.r; value <=> root.value; most: root.room * 0.45; horizontal-stretch: 0; }
+            }
+            if root.stacked: Controls { r <=> root.r; value <=> root.value; most: root.room - 130px; }
+        }
+    }
+    if r.hint != "": VerticalLayout { padding-top: 7px; padding-bottom: 6px; padding-left: 18px; padding-right: 18px;
+        Text { text: r.hint; font-size: 12px; color: Theme.muted; wrap: word-wrap; } }
+    if !r.head: Rectangle { height: 8px; }
+}
+
+component About inherits VerticalLayout {
+    Text { text: "About"; font-size: 13px; font-weight: 700; color: Theme.muted; height: 40px; vertical-alignment: center; }
+    Rectangle {
+        border-radius: 10px; background: Theme.card;
+        VerticalLayout {
+            padding: 18px; spacing: 6px;
+            Text { text: "AI Video Studio  " + Prefs.version; font-size: 16px; font-weight: 700; color: Theme.text; }
+            Text { text: "Stock footage from Pexels and Pixabay. The voice, the writer and the AI pictures run on this PC."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start; spacing: 14px;
+                QuietButton { text: "Check for updates"; opacity: Prefs.update-busy ? 0.4 : 1; clicked => { if (!Prefs.update-busy) { Prefs.act("check_updates"); } } }
+                Text { text: Prefs.update; font-size: 13px; color: Prefs.update-tone == "good" ? Theme.ink : Theme.muted; vertical-alignment: center; }
+            }
+            Rectangle { height: 6px; }
+            HorizontalLayout { alignment: start; AboutSlint { width: 190px; height: 104px; } }   // Slint's free licence asks for it here
+        }
+    }
+}
+
+component Shortcuts inherits VerticalLayout {
+    in property <length> room;
+    Text { text: "Shortcuts"; font-size: 13px; font-weight: 700; color: Theme.muted; height: 40px; vertical-alignment: center; }
+    card := Rectangle {
+        property <int> cols: max(1, floor((root.room - 24px) / 210px));
+        property <length> cell: (root.room - 32px - (cols - 1) * 8px) / cols;
+        border-radius: 10px; background: Theme.card; height: ceil(6 / cols) * 46px + 24px;
+        for b[i] in [
+            { act: "open:output", glyph: "\u{e8b7}", text: "Open output folder" }, { act: "open:settings", glyph: "\u{e713}", text: "Open settings folder" },
+            { act: "open:log", glyph: "\u{e8a5}", text: "Open log folder" }, { act: "go:report", glyph: "\u{ed15}", text: "Report a problem" },
+            { act: "go:welcome", glyph: "\u{e72e}", text: "Setup guide" }, { act: "go:tour", glyph: "\u{e946}", text: "Show the tour" },
+        ]: Rectangle {
+            x: 16px + mod(i, card.cols) * (card.cell + 8px); y: 16px + floor(i / card.cols) * 46px; width: card.cell; height: 38px;
+            border-radius: 8px; background: ta.has-hover ? Theme.card-hover : Theme.field; border-width: 1px; border-color: Theme.field-border;
+            accessible-role: button; accessible-label: b.text; accessible-action-default => { Prefs.act(b.act); }
+            Glyph { x: 12px; text: b.glyph; font-size: 14px; color: Theme.ink; }
+            Text { x: 38px; width: parent.width - 46px; text: b.text; font-size: 13px; color: Theme.text; overflow: elide; }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { Prefs.act(b.act); } }
+        }
+    }
+}
+
+component TryIt inherits VerticalLayout {
+    in property <length> room;
+    Text { text: "Try it"; font-size: 13px; font-weight: 700; color: Theme.muted; height: 40px; vertical-alignment: center; }
+    Rectangle {
+        border-radius: 10px; background: Theme.card;
+        VerticalLayout {
+            padding: 16px; spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                Field { horizontal-stretch: 1; text <=> Prefs.try-words; hint: "Describe a picture, for example: a robot holding a clipboard"; accepted => { Prefs.act("try"); } }
+                VerticalLayout { alignment: center; MainButton { text: Prefs.try-busy ? "Making..." : "Make picture"; opacity: Prefs.try-able ? 1 : 0.4; clicked => { if (Prefs.try-able) { Prefs.act("try"); } } } }
+                if Prefs.try-has: VerticalLayout { alignment: center; QuietButton { text: "Save picture"; clicked => { Prefs.try-save(); } } }
+            }
+            if Prefs.try-text != "" || !Prefs.try-able: Text {
+                text: Prefs.try-text != "" ? Prefs.try-text : Prefs.try-busy ? "" : "Download AI pictures first.";
+                font-size: 12px; wrap: word-wrap; color: Prefs.try-tone == "good" ? Theme.ink : Prefs.try-tone == "bad" ? Theme.red : Theme.dim;
+            }
+            if Prefs.try-has: HorizontalLayout { alignment: center; Rectangle {
+                property <float> shape: Prefs.try-pic.width / max(1, Prefs.try-pic.height);
+                height: min(360px, (root.room - 40px) / shape); width: self.height * shape; border-radius: 8px; clip: true;
+                Image { width: 100%; height: 100%; source: Prefs.try-pic; }
+            } }
+        }
+    }
+}
+
+component Advanced inherits VerticalLayout {
+    in property <length> room;
+    spacing: 12px;
+    HorizontalLayout {
+        Text { text: Prefs.script-title != "" ? Prefs.script-title : "No video is open in the Storyboard. Paste a script to start one."; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+        if root.room > 860px: Text { text: "Visual: and Voice: per scene · optional Card:, Duration:, Padding:, Zoom:"; font-size: 12px; color: Theme.dim; }
+    }
+    TextBox { vertical-stretch: 1; mono: true; text <=> Prefs.script; hint: "Visual: a beehive in the sun\nVoice: One jar of honey takes two million flowers."; edited(t) => { Prefs.script-typed(t); } }
+    if Prefs.script-mistake != "": HorizontalLayout {
+        spacing: 12px;
+        Glyph { text: "\u{e783}"; font-size: 16px; color: Theme.red; width: 20px; }
+        Text { text: Prefs.script-mistake; font-size: 13px; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        if Prefs.script-plain: VerticalLayout { alignment: center; QuietButton { text: "Make a video from this text"; clicked => { Prefs.script-as-text(); } } }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.room > 700px ? "Changes go into the open video as you type. Stock footage from Pexels and Pixabay" : ""; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        BigButton { width: min(150px, (root.room - 20px) / 3); main: false; text: "New from text"; clicked => { Prefs.go("classic"); } }
+        BigButton { width: min(150px, (root.room - 20px) / 3); main: false; text: "Storyboard"; clicked => { Prefs.script-use(false); } }
+        BigButton { width: min(170px, (root.room - 20px) / 3); text: "Make video"; clicked => { Prefs.script-use(true); } }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    in property <length> room-w;
+    property <bool> small: room-w < 800px;
+    property <length> list-w: small ? 46px : 168px;
+    property <length> room: min(900px, room-w - list-w - 26px - 24px - 34px);
+    VerticalLayout {
+        x: 26px; y: 22px; width: root.list-w; height: parent.height - 22px; alignment: start; spacing: 2px;
+        for p in [
+            { key: "footage", glyph: "\u{e72e}", label: "Footage keys" }, { key: "video", glyph: "\u{e7f4}", label: "Video & saving" },
+            { key: "voice", glyph: "\u{e720}", label: "Voice & music" }, { key: "writer", glyph: "\u{e70f}", label: "Smart writer" },
+            { key: "images", glyph: "\u{eb9f}", label: "AI pictures" }, { key: "app", glyph: "\u{e706}", label: "App & updates" },
+            { key: "help", glyph: "\u{ed15}", label: "Help & about" }, { key: "advanced", glyph: "\u{e714}", label: "Advanced" },
+        ]: PageItem { glyph: p.glyph; label: p.label; small: root.small; selected: Prefs.page == p.key; clicked => { Prefs.open(p.key); } }
+    }
+    Rectangle {
+        x: 26px + root.list-w + 24px; width: parent.width - self.x; y: 0; height: parent.height;
+        if Prefs.page == "advanced": VerticalLayout {
+            padding-top: 28px; padding-right: 30px; padding-bottom: 24px; spacing: 14px;
+            Text { text: Prefs.intro; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            Advanced { room: root.room-w - root.list-w - 80px; vertical-stretch: 1; }
+        }
+        if Prefs.page != "advanced": sv := ScrollView {
+            content-y <=> Prefs.scroll;
+            content-width: self.visible-width;
+            content-height: max(body.preferred-height, self.visible-height);
+            body := VerticalLayout {   // its own height, never squeezed into the window's
+                x: 0; y: 0; width: root.room; height: self.preferred-height;
+                padding-top: 28px; padding-bottom: 30px; alignment: start;
+                VerticalLayout {
+                    Text { text: Prefs.intro; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+                    Rectangle { height: 6px; }
+                    if Prefs.page == "help": About { }
+                    for r in Prefs.rows: Row { r: r; value <=> r.value; room: root.room; }
+                    if Prefs.page == "images": TryIt { room: root.room; }
+                    if Prefs.page == "help": Shortcuts { room: root.room; }
+                }
+            }
+        }
+    }
+}

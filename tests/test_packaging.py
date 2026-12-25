@@ -3,6 +3,8 @@ import importlib.util
 import os
 import re
 
+import pytest
+
 from vidgen import writer
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
@@ -158,3 +160,93 @@ def test_the_editor_models_are_downloaded_from_the_release_the_workflow_fills():
     assert cutout.RELEASE.endswith("/v5.2.0/") and version >= "5.2.0"
     spec = read("packaging", "ai_video_studio.spec")
     assert 'not f[0].endswith(".onnx")' in spec           # the models stay out of the installer
+
+
+def test_the_fact_checkers_tokenizers_are_pinned_and_checked_in_the_build():
+    # 5.7.0 shipped without it: the spec named it, but nothing installed it
+    assert re.search(r"^tokenizers==", read("requirements.txt"), re.M)
+    assert "_internal/tokenizers" in read(".github/workflows/release.yml")
+
+
+def test_the_app_keeps_the_name_that_older_versions_start():
+    from vidgen import updates
+
+    spec = read("packaging", "ai_video_studio.spec")
+    assert f'APP = os.path.join(coll.name, "{updates.APP_EXE}")' in spec and 'name="AIVideoStudio",' in spec
+    assert f'#define MyAppExeName   "{updates.APP_EXE}"' in read("packaging", "installer.iss")
+    assert 'const ENGINE: &str = "AIVideoStudioEngine.exe";' in read("shell", "src", "pack.rs")
+    assert 'name="AIVideoStudioEngine"' in spec
+
+
+def test_the_taskbar_name_is_the_same_in_the_app_and_its_shortcuts():
+    app, setup = read("shell", "src", "pack.rs"), read("packaging", "installer.iss")
+    for name in ("AIVideoStudio.Desktop.3", "AIVideoStudio.Test.iGPU"):
+        assert f'"{name}"' in app and f'#define Taskbar      "{name}"' in setup
+    assert setup.count('AppUserModelID: "{#Taskbar}"') == 2
+
+
+def test_the_app_needs_no_c_runtime_on_the_pc():
+    assert "+crt-static" in read("shell", ".cargo", "config.toml")
+    assert "cargo build --release --locked" in read(".github", "workflows", "release.yml")
+
+
+def test_an_update_clears_the_old_engine_and_test_builds_leave_the_real_app_alone():
+    setup = read("packaging", "installer.iss")
+    assert 'Type: filesandordirs; Name: "{app}\\_internal"' in setup.split("[InstallDelete]")[1].split("[Files]")[0]
+    ids = re.findall(r'#define MyAppId\s+"\{\{([0-9A-F-]{36})\}"', setup)
+    assert len(ids) == len(set(ids)) == 3 and "B109BA40-FBF4-4475-852D-8CE0284DC108" in ids
+    for part in ("Name: \"{localappdata}\\AIVideoStudio\\models\"", "Name: \"{localappdata}\\Temp\\AIVideoStudio\""):
+        before = setup.split(part)[0]
+        assert before.rstrip().splitlines()[-1].startswith(("#ifndef TestBuild", "Type:")), part
+
+
+def test_the_test_build_files_stay_out_of_the_release():
+    spec, workflow = read("packaging", "ai_video_studio.spec"), read(".github", "workflows", "release.yml")
+    for name in ("igpu-only.txt", "test-build.txt"):
+        assert name not in spec and f"(Test-Path dist/AIVideoStudio/{name}) {{ throw" in workflow
+    assert "IgpuOnly" not in workflow and "TestBuild" not in workflow
+
+
+# Every icon the app shows, looked up in both of Windows' icon fonts. The first test build for Windows 10 had none:
+# it only asked for the font of Windows 11.
+def _characters(font):
+    import struct
+
+    with open(font, "rb") as fh:
+        d = fh.read()
+    tables = {d[12 + 16 * i:16 + 16 * i]: struct.unpack(">I", d[20 + 16 * i:24 + 16 * i])[0]
+              for i in range(struct.unpack(">H", d[4:6])[0])}
+    top, found = tables[b"cmap"], set()
+    for i in range(struct.unpack(">H", d[top + 2:top + 4])[0]):
+        s = top + struct.unpack(">I", d[top + 8 + 8 * i:top + 12 + 8 * i])[0]
+        if struct.unpack(">H", d[s:s + 2])[0] != 4:
+            continue
+        n = struct.unpack(">H", d[s + 6:s + 8])[0] // 2
+        ends, starts = (struct.unpack(f">{n}H", d[o:o + 2 * n]) for o in (s + 14, s + 16 + 2 * n))
+        for first, last in zip(starts, ends, strict=True):
+            found.update(range(first, last + 1))
+    return found
+
+
+def test_the_app_asks_for_the_icon_font_this_windows_has():
+    ui = "".join(read("shell", "ui", f) for f in os.listdir(os.path.join(ROOT, "shell", "ui")))
+    for name in ("Segoe Fluent Icons", "Segoe UI Variable Display", "Cascadia Mono"):
+        assert ui.count(f'"{name}"') == 1, name                          # only as the start value in Theme
+        assert f'"{name}"' in read("shell", "src", "pack.rs")
+    assert "Segoe MDL2 Assets" in read("shell", "src", "pack.rs")
+
+
+@pytest.mark.parametrize("font", ["SegoeIcons.ttf", "segmdl2.ttf"])
+def test_every_icon_is_in_the_icon_fonts_of_windows_10_and_11(font):
+    path = os.path.join(os.environ.get("WINDIR", ""), "Fonts", font)
+    if not os.path.isfile(path):
+        pytest.skip("not on this Windows")
+    has, folder = _characters(path), os.path.join(ROOT, "shell")
+    files = [os.path.join(folder, d, f) for d in ("ui", "src", "") for f in os.listdir(os.path.join(folder, d))
+             if f.endswith((".slint", ".rs", ".py"))]
+    used = set()
+    for file in files:
+        text = read(file)
+        used |= {int(x, 16) for x in re.findall(r"\\u\{?([0-9a-fA-F]{4})\}?", text)} | set(map(ord, text))
+    used = {c for c in used if 0xE000 <= c <= 0xF8FF}
+    assert len(used) > 50 and not {hex(c) for c in used - has}

@@ -7,6 +7,14 @@ def test_shortcuts_come_off_names():
     assert uiread.clean_name("Media Alt+M") == "Media"
     assert uiread.clean_name("Open...	Ctrl+O") == "Open..."
     assert uiread.clean_name("Save As Ctrl+Alt+S") == "Save As"
+    assert uiread.clean_name("Zoom In Ctrl++") == "Zoom In"
+
+
+def test_a_long_odd_name_is_read_at_once():   # was exponential: minutes at 30 parts
+    import time
+    start = time.perf_counter()
+    assert uiread.clean_name("x Ctrl+" + "a+" * 200 + "a x") == "x Ctrl+" + "a+" * 200 + "a x"
+    assert time.perf_counter() - start < 1
     assert uiread.clean_name("Shape Fill") == "Shape Fill"
     assert uiread.clean_name("C++ Alternatives") == "C++ Alternatives"   # not a shortcut
 

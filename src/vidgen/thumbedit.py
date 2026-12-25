@@ -408,7 +408,7 @@ def save(folder: str, layers: list[dict], size) -> str:
         if path and os.path.isfile(path) and \
                 os.path.dirname(os.path.abspath(path)) != os.path.abspath(files):
             os.makedirs(files, exist_ok=True)
-            name = hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:10]
+            name = hashlib.sha1(os.path.abspath(path).encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
             keep = os.path.join(files, name + os.path.splitext(path)[1].lower())
             shutil.copyfile(path, keep)
             layer["path"] = keep
@@ -500,7 +500,7 @@ def video_backgrounds(project_dir: str, videos, frames: int = 8) -> list[tuple[s
     video = next((v for v in videos or [] if os.path.isfile(v)), None)
     if video:
         out = os.path.join(project_dir, FILES)
-        stem = hashlib.sha1(os.path.abspath(video).encode("utf-8")).hexdigest()[:8]
+        stem = hashlib.sha1(os.path.abspath(video).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
         try:
             width, height, length = preview.probe(video)
             box = preview.fit((width, height), (1280, 1280))

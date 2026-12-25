@@ -1,0 +1,405 @@
+// The Thumbnail tab: the picture on a dark stage, its layers and the chosen layer's looks on the right.
+// The engine (thumbs.py) holds the layers and draws the picture.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Glyph, LinkButton, Field, TextBox, Switch, Heading, Card, ValueLink, Slide } from "base.slint";
+
+export struct Layer { at: int, label: string, glyph: string, hidden: bool }
+export struct Pic { path: string, pic: image, chosen: bool }
+
+export global Thumb {
+    in property <image> picture;
+    in property <bool> has-picture;
+    in property <bool> tall: true;
+    in-out property <string> tool: "select";
+    in property <[Layer]> layers;
+    in property <int> selected;
+    in property <string> kind;          // the chosen layer: background, text, shape, image, sticker
+    in property <bool> has-box;
+    in property <float> left;
+    in property <float> top;
+    in property <float> right;
+    in property <float> bottom;
+    in property <bool> snap-x;
+    in property <bool> snap-y;
+    in property <string> saved;
+    in property <bool> edited;
+    // the chosen layer
+    in-out property <string> words;
+    in-out property <int> focus-words;
+    in property <string> font;
+    in property <float> size;
+    in property <float> outline;
+    in property <float> tilt;
+    in property <float> glow;
+    in property <float> width;
+    in property <float> blur;
+    in property <float> darken;
+    in property <float> brightness;
+    in property <float> contrast;
+    in property <string> color;
+    in property <string> outline-color;
+    in property <string> glow-color;
+    in property <bool> shadow;
+    in property <bool> band;
+    in property <string> credit;
+    in-out property <string> more;      // whose colours are open: color, outline_color, glow_color
+    // pictures to choose from
+    in property <[Pic]> backgrounds;
+    in property <[Pic]> stickers;
+    in property <[Pic]> photos;
+    in-out property <string> query;
+    in property <string> photo-note;
+    in-out property <string> wish;
+    in property <string> told;
+    in property <string> tone;
+    in property <bool> changing;
+    in property <bool> desk;            // a free thumbnail: no scenes, nothing automatic
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> stroke;        // the brush line being drawn, as path commands
+
+    callback pick-tool(string);
+    callback press(float, float, float);
+    callback drag(float, float);
+    callback release(float, float);
+    callback shape(string, float, float, float, float);
+    callback brush(float, float, int);  // 0 begins, 1 goes on, 2 ends
+    callback select(int);
+    callback hide(int);
+    callback act(string);               // up, down, delete, to_background
+    callback set-number(string, float);
+    callback set-color(string, string);
+    callback set-flag(string, bool);
+    callback typed(string);
+    callback choose-font(length, length);
+    callback add-sticker(int);
+    callback add-photo(int);
+    callback find-photos(string);
+    callback background(string);
+    callback background-file();
+    callback change-words(string);
+    callback reset();
+    callback nudge(float, float);
+    pure callback colour(string) -> color;
+}
+
+component Tool inherits Rectangle {
+    in property <string> key;
+    in property <string> glyph;
+    in property <string> label;
+    property <bool> on: Thumb.tool == root.key;
+    width: 68px; height: 58px; border-radius: 10px;
+    background: on ? Theme.seg-pill : ta.has-hover ? Theme.card-hover : transparent;
+    border-width: on ? 1px : 0px; border-color: Theme.seg-pill-border;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { Thumb.pick-tool(root.key); }
+    Glyph { y: 9px; height: 20px; text: root.glyph; font-size: 17px; color: root.on ? Theme.ink : Theme.text; }
+    Text { y: 34px; text: root.label; font-size: 11px; color: root.on ? Theme.text : Theme.muted; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.pick-tool(root.key); } }
+}
+
+component Corner inherits Rectangle {
+    width: 11px; height: 11px; border-radius: 5.5px; background: #FFFFFF; border-width: 2px; border-color: #3DDBB0;
+}
+
+component Stage inherits Rectangle {
+    in property <bool> short;       // a low window: the room goes to the picture
+    border-radius: 12px; clip: true;
+    background: Theme.dark ? #0D0D0E : #E6E6E8;
+    property <float> ratio: Thumb.tall ? 9 / 16 : 16 / 9;
+    property <length> ph: max(60px, min(self.height - (short ? 50px : 88px), (self.width - 48px) / ratio));
+    property <length> pw: ph * ratio;
+    property <length> px: (self.width - pw) / 2;
+    property <length> py: short ? 32px : 34px;
+    property <bool> drawing: Thumb.tool == "brush" || Thumb.tool == "arrow" || Thumb.tool == "circle" || Thumb.tool == "box";
+    property <float> sx;             // where a shape was begun, and where the mouse is now
+    property <float> sy;
+    property <float> nx;
+    property <float> ny;
+    property <bool> down;
+    Image { x: root.px; y: root.py; width: root.pw; height: root.ph; source: Thumb.picture; image-fit: fill; }
+    if !Thumb.has-picture: Text { x: root.px; y: root.py; width: root.pw; height: root.ph; text: "Drawing the thumbnail..."; font-size: 12px; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+    if Thumb.snap-x: Rectangle { x: root.px + root.pw / 2; y: root.py; width: 1px; height: root.ph; background: #FF3EC8; }
+    if Thumb.snap-y: Rectangle { x: root.px; y: root.py + root.ph / 2; width: root.pw; height: 1px; background: #FF3EC8; }
+    if Thumb.has-box && !root.drawing: Rectangle {
+        x: root.px + Thumb.left * root.pw; y: root.py + Thumb.top * root.ph;
+        width: (Thumb.right - Thumb.left) * root.pw; height: (Thumb.bottom - Thumb.top) * root.ph;
+        border-width: 2px; border-color: #3DDBB0;
+        Rectangle { y: -28px; height: 28px; width: 2px; background: #3DDBB0; }
+        Rectangle { y: -34px; width: 13px; height: 13px; border-radius: 6.5px; background: #3DDBB0; border-width: 2px; border-color: #FFFFFF; }
+        Corner { x: -5px; y: -5px; } Corner { x: parent.width - 6px; y: -5px; }
+        Corner { x: -5px; y: parent.height - 6px; } Corner { x: parent.width - 6px; y: parent.height - 6px; }
+    }
+    // the shape being drawn, before the mouse is let go
+    if root.down && (Thumb.tool == "circle" || Thumb.tool == "box"): Rectangle {
+        x: root.px + min(root.sx, root.nx) * root.pw; y: root.py + min(root.sy, root.ny) * root.ph;
+        width: abs(root.nx - root.sx) * root.pw; height: abs(root.ny - root.sy) * root.ph;
+        border-width: 4px; border-color: #FF2A2A; border-radius: Thumb.tool == "circle" ? min(self.width, self.height) / 2 : 0px;
+    }
+    if root.down && (Thumb.tool == "arrow" || Thumb.tool == "brush"): Path {
+        x: root.px; y: root.py; width: root.pw; height: root.ph;
+        viewbox-width: 1; viewbox-height: 1; stroke: #FF2A2A; stroke-width: 5px; fill: transparent;
+        commands: Thumb.tool == "brush" ? Thumb.stroke : "M " + root.sx + " " + root.sy + " L " + root.nx + " " + root.ny;
+    }
+    ta := TouchArea {
+        mouse-cursor: root.drawing ? crosshair : default;
+        function at-x() -> float { return (self.mouse-x - root.px) / root.pw; }
+        function at-y() -> float { return (self.mouse-y - root.py) / root.ph; }
+        pointer-event(e) => {
+            if (e.button != PointerEventButton.left) { return; }
+            if (e.kind == PointerEventKind.down) {
+                root.sx = self.at-x(); root.sy = self.at-y(); root.nx = root.sx; root.ny = root.sy;
+                root.down = true;
+                if (Thumb.tool == "brush") { Thumb.brush(root.sx, root.sy, 0); }
+                else if (!root.drawing) { Thumb.press(root.sx, root.sy, (Thumb.tall ? 720 : 1280) * 1px / root.pw); }
+            } else if (e.kind == PointerEventKind.up && root.down) {
+                root.down = false;
+                if (Thumb.tool == "brush") { Thumb.brush(self.at-x(), self.at-y(), 2); }
+                else if (root.drawing) { Thumb.shape(Thumb.tool, root.sx, root.sy, self.at-x(), self.at-y()); }
+                else { Thumb.release(self.at-x(), self.at-y()); }
+            } else if (e.kind == PointerEventKind.cancel) { root.down = false; }
+        }
+        moved => {
+            root.nx = self.at-x(); root.ny = self.at-y();
+            if (Thumb.tool == "brush") { Thumb.brush(root.nx, root.ny, 1); }
+            else if (!root.drawing) { Thumb.drag(root.nx, root.ny); }
+        }
+        double-clicked => { if (Thumb.kind == "text") { Thumb.focus-words += 1; } }
+    }
+    if !root.short: Text {
+        y: parent.height - 34px; width: parent.width - 20px; horizontal-alignment: center; overflow: elide; font-size: 11px; color: Theme.dim;
+        text: Thumb.tool == "brush" ? "Draw on the picture"
+            : Thumb.tool == "arrow" ? "Drag from where the arrow starts to where it points"
+            : Thumb.tool == "circle" ? "Drag across what to circle"
+            : Thumb.tool == "box" ? "Drag across what to frame"
+            : "Drag to move  ·  corners resize  ·  the round handle turns  ·  arrow keys nudge  ·  double-click words to change them";
+    }
+}
+
+component Line inherits HorizontalLayout {   // a name, a slider and its number
+    in property <string> label;
+    in property <string> key;
+    in property <float> value;
+    in property <float> low;
+    in property <float> high;
+    height: 36px; spacing: 10px;
+    Text { width: 74px; text: root.label; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Slide { label: root.label; value: root.value; low: root.low; high: root.high; moved(v) => { Thumb.set-number(root.key, v); } } }
+    Text { width: 30px; text: round(root.value); font-size: 12px; color: Theme.text; vertical-alignment: center; horizontal-alignment: right; }
+}
+
+component Dots inherits VerticalLayout {   // colour circles; "+" opens more of them right here
+    in property <string> label;
+    in property <string> key;
+    in property <string> now;
+    in property <[string]> colours;
+    property <bool> open: Thumb.more == root.key;
+    HorizontalLayout {
+        height: 36px; spacing: 7px; alignment: start;
+        Text { width: 74px; text: root.label; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+        for c in root.colours: VerticalLayout { alignment: center;
+            Rectangle { width: 22px; height: 22px; border-radius: 11px; border-width: c == root.now ? 2px : 0px; border-color: Theme.ink;
+                accessible-role: radio-button; accessible-label: root.label + " " + c; accessible-checked: c == root.now;
+                Rectangle { width: 16px; height: 16px; border-radius: 8px; background: Thumb.colour(c); border-width: 1px; border-color: Theme.field-border; }
+                TouchArea { mouse-cursor: pointer; clicked => { Thumb.set-color(root.key, c); } } } }
+        VerticalLayout { alignment: center;
+            Rectangle { width: 22px; height: 22px; border-radius: 11px; background: plus.has-hover || root.open ? Theme.seg-pill : transparent;
+                accessible-role: button; accessible-label: "More colours";
+                Glyph { text: root.open ? "\u{e711}" : "\u{e710}"; font-size: 10px; color: Theme.ink; }
+                plus := TouchArea { mouse-cursor: pointer; clicked => { Thumb.more = root.open ? "" : root.key; } } } }
+    }
+    if root.open: palette := Rectangle {
+        property <[string]> all: ["#ffffff", "#c9c9c9", "#8a8a8a", "#4a4a4a", "#1c1c1e", "#000000", "#ff2a2a", "#b3121d",
+            "#ff7a00", "#ffb000", "#ffd400", "#fff27a", "#3ddc5a", "#0b8f3c", "#00c2a8", "#00e0ff",
+            "#2a8bff", "#1b3fd1", "#6a3dff", "#b04bff", "#ff3ec8", "#ff8fc7", "#a0622d", "#f2d3ad"];
+        height: 132px;
+        for c[i] in all: Rectangle {
+            x: 2px + Math.mod(i, 8) * 30px; y: 4px + Math.floor(i / 8) * 28px; width: 22px; height: 22px; border-radius: 11px;
+            background: Thumb.colour(c); border-width: c == root.now ? 2px : 1px; border-color: c == root.now ? Theme.ink : Theme.field-border;
+            TouchArea { mouse-cursor: pointer; clicked => { Thumb.set-color(root.key, c); } }
+        }
+        Field { x: 0; y: 92px; width: 120px; height: 30px; hint: "#ff2a2a"; accepted(t) => { Thumb.set-color(root.key, t); } }
+    }
+}
+
+component Group inherits Rectangle {
+    border-radius: 12px; background: Theme.card;
+    VerticalLayout { padding-left: 14px; padding-right: 14px; padding-top: 8px; padding-bottom: 8px; @children }
+}
+
+component SwitchLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> key;
+    in property <bool> on;
+    height: 38px;
+    Text { text: root.label; font-size: 12px; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+    VerticalLayout { alignment: center; Switch { label: root.label; on: root.on; toggled(v) => { Thumb.set-flag(root.key, v); } } }
+}
+
+component ChangeWords inherits VerticalLayout {   // the picture drawn again from words
+    spacing: 6px; padding-top: 6px; padding-bottom: 4px;
+    Text { text: "Change it with words"; font-size: 12px; color: Theme.muted; }
+    Field { text <=> Thumb.wish; hint: "make it night, with rain"; enabled: !Thumb.changing; accepted(t) => { Thumb.change-words(t); } }
+    HorizontalLayout { alignment: start; LinkButton { text: Thumb.changing ? "Stop" : "Change it"; bold: true; clicked => { Thumb.change-words(Thumb.wish); } } }
+    if Thumb.told != "": Text { text: Thumb.told; font-size: 11px; wrap: word-wrap; color: Thumb.tone == "bad" ? Theme.red : Thumb.tone == "good" ? Theme.ink : Theme.dim; }
+}
+
+component Side inherits VerticalLayout {
+    alignment: start; spacing: 10px; padding-right: 14px; padding-bottom: 20px;
+    Heading { text: "Layers"; font-size: 14px; }
+    Rectangle {
+        border-radius: 12px; background: Theme.card; clip: true;
+        VerticalLayout {
+            for l[i] in Thumb.layers: Rectangle {
+                height: 42px;
+                background: l.at == Thumb.selected ? Theme.nav-selected : l-ta.has-hover ? Theme.card-hover : transparent;
+                l-ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.select(l.at); } }
+                if i > 0: Rectangle { y: 0; x: 14px; width: parent.width - 14px; height: 1px; background: Theme.divider; }
+                if l.at == Thumb.selected: Rectangle { x: 5px; width: 3px; height: 18px; border-radius: 2px; background: Theme.ink; }
+                Glyph { x: 18px; text: l.glyph; font-size: 14px; color: l.at == Thumb.selected ? Theme.ink : Theme.muted; }
+                Text { x: 44px; width: parent.width - 88px; text: l.label; font-size: 13px; color: l.hidden ? Theme.dim : Theme.text; overflow: elide; }
+                Rectangle { x: parent.width - 40px; width: 30px; height: 30px; border-radius: 6px; background: eye.has-hover ? Theme.seg-pill : transparent;
+                    accessible-role: button; accessible-label: l.hidden ? "Show " + l.label : "Hide " + l.label;
+                    Glyph { text: l.hidden ? "\u{ed1a}" : "\u{e890}"; font-size: 14px; color: l.hidden ? Theme.dim : Theme.muted; }
+                    eye := TouchArea { mouse-cursor: pointer; clicked => { Thumb.hide(l.at); } } }
+            }
+            Rectangle { height: 1px; background: Theme.divider; }
+            HorizontalLayout {
+                height: 40px; padding-left: 14px; padding-right: 14px; spacing: 16px;
+                Text { text: "Chosen layer"; font-size: 11px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                LinkButton { height: 40px; glyph: "\u{e74a}"; enabled: Thumb.kind != "background"; clicked => { Thumb.act("up"); } }
+                LinkButton { height: 40px; glyph: "\u{e74b}"; enabled: Thumb.kind != "background"; clicked => { Thumb.act("down"); } }
+                LinkButton { height: 40px; glyph: "\u{e74d}"; ink: Theme.red; enabled: Thumb.kind != "background"; clicked => { Thumb.act("delete"); } }
+            }
+        }
+    }
+    if Thumb.tool == "stickers": Heading { text: "Stickers"; font-size: 14px; }
+    if Thumb.tool == "stickers": st := Rectangle {
+        border-radius: 12px; background: Theme.card;
+        property <length> cell: (self.width - 20px) / 6;
+        height: Math.ceil(Thumb.stickers.length / 6) * cell + 20px;
+        for s[i] in Thumb.stickers: Rectangle {
+            x: 10px + Math.mod(i, 6) * st.cell; y: 10px + Math.floor(i / 6) * st.cell; width: st.cell; height: st.cell; border-radius: 8px;
+            background: s-ta.has-hover ? Theme.card-hover : transparent;
+            Image { width: 28px; height: 28px; source: s.pic; image-fit: contain; }
+            s-ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.add-sticker(i); } }
+        }
+    }
+    if Thumb.tool == "photos": Heading { text: "Photos"; font-size: 14px; }
+    if Thumb.tool == "photos": Group {
+        Rectangle { height: 4px; }
+        HorizontalLayout { spacing: 10px;
+            Field { text <=> Thumb.query; hint: "night city street"; accepted(t) => { Thumb.find-photos(t); } }
+            VerticalLayout { alignment: center; LinkButton { text: "Search"; bold: true; clicked => { Thumb.find-photos(Thumb.query); } } } }
+        Rectangle { height: 10px; }
+        ph := Rectangle {
+            property <length> cell: (self.width + 6px) / 3;
+            height: Math.ceil(Thumb.photos.length / 3) * cell;
+            for p[i] in Thumb.photos: Rectangle {
+                x: Math.mod(i, 3) * ph.cell; y: Math.floor(i / 3) * ph.cell; width: ph.cell - 6px; height: ph.cell - 6px; border-radius: 8px; clip: true; background: Theme.field;
+                Image { width: 100%; height: 100%; source: p.pic; image-fit: cover; opacity: p-ta.has-hover ? 0.8 : 1; }
+                p-ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.add-photo(i); } }
+            }
+        }
+        if Thumb.photo-note != "": Text { text: Thumb.photo-note; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+        Text { text: "Photos from Pexels and Pixabay. Their credit is saved with the video."; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+        Rectangle { height: 4px; }
+    }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "text": Heading { text: "Words"; font-size: 14px; }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "text": Group {
+        Rectangle { height: 4px; }
+        words := TextBox { height: 76px; boxed: true; text <=> Thumb.words; hint: "Your words"; edited(t) => { Thumb.typed(t); }
+            property <int> wanted: Thumb.focus-words;
+            changed wanted => { self.take-focus(); } }
+        Rectangle { height: 6px; }
+        HorizontalLayout { height: 36px; Text { text: "Font"; font-size: 12px; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; ValueLink { text: Thumb.font; clicked(x, y) => { Thumb.choose-font(x, y); } } } }
+        Line { label: "Size"; key: "size"; value: Thumb.size; low: 24; high: 320; }
+        Dots { label: "Colour"; key: "color"; now: Thumb.color; colours: ["#ffffff", "#ffd400", "#ff2a2a", "#00e0ff", "#3ddc5a", "#000000"]; }
+    }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "shape": Heading { text: "Shape"; font-size: 14px; }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "shape": Group {
+        Dots { label: "Colour"; key: "color"; now: Thumb.color; colours: ["#ffffff", "#ffd400", "#ff2a2a", "#00e0ff", "#3ddc5a", "#000000"]; }
+        Line { label: "Thickness"; key: "width"; value: Thumb.width; low: 2; high: 40; }
+        Line { label: "Tilt"; key: "tilt"; value: Thumb.tilt; low: -180; high: 180; }
+    }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && (Thumb.kind == "text" || Thumb.kind == "image" || Thumb.kind == "sticker"): Heading { text: "Outline and effects"; font-size: 14px; }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && (Thumb.kind == "text" || Thumb.kind == "image" || Thumb.kind == "sticker"): Group {
+        Line { label: "Outline"; key: "outline"; value: Thumb.outline; low: 0; high: Thumb.kind == "text" ? 30 : 20; }
+        Dots { label: ""; key: "outline_color"; now: Thumb.outline-color; colours: Thumb.kind == "text" ? ["#000000", "#ffffff", "#ff2a2a"] : ["#ffffff", "#000000", "#ffd400"]; }
+        Line { label: "Glow"; key: "glow"; value: Thumb.glow; low: 0; high: 40; }
+        Dots { label: ""; key: "glow_color"; now: Thumb.glow-color; colours: ["#ffffff", "#ffd400", "#ff2a2a", "#00e0ff"]; }
+        Line { label: "Tilt"; key: "tilt"; value: Thumb.tilt; low: Thumb.kind == "text" ? -45 : -180; high: Thumb.kind == "text" ? 45 : 180; }
+        if Thumb.kind == "text": SwitchLine { label: "Shadow"; key: "shadow"; on: Thumb.shadow; }
+        if Thumb.kind == "text": SwitchLine { label: "Dark band behind"; key: "band"; on: Thumb.band; }
+        if Thumb.kind == "image": HorizontalLayout { height: 38px; alignment: start; VerticalLayout { alignment: center; LinkButton { text: "Use as the background"; clicked => { Thumb.act("to_background"); } } } }
+        if Thumb.kind == "image": ChangeWords { }
+        if Thumb.credit != "": Text { text: Thumb.credit; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+    }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "background": Heading { text: "Background"; font-size: 14px; }
+    if Thumb.tool != "stickers" && Thumb.tool != "photos" && Thumb.kind == "background": Group {
+        Line { label: "Blur"; key: "blur"; value: Thumb.blur; low: 0; high: 30; }
+        Line { label: "Darken"; key: "darken"; value: Thumb.darken; low: 0; high: 80; }
+        Line { label: "Brightness"; key: "brightness"; value: Thumb.brightness; low: -50; high: 50; }
+        Line { label: "Contrast"; key: "contrast"; value: Thumb.contrast; low: -50; high: 50; }
+        ChangeWords { }
+    }
+}
+
+export component ThumbTab inherits VerticalLayout {
+    vertical-stretch: 1; spacing: short ? 8px : 14px;
+    in property <bool> short;       // the window is low
+    HorizontalLayout {
+        spacing: 20px;
+        Rectangle {
+            border-radius: 12px; background: Theme.card;
+            HorizontalLayout {
+                padding: 5px; spacing: 2px;
+                Tool { key: "select"; glyph: "\u{e8b0}"; label: "Select"; }
+                Tool { key: "text"; glyph: "\u{e8d2}"; label: "Text"; }
+                Tool { key: "brush"; glyph: "\u{e70f}"; label: "Brush"; }
+                Tool { key: "arrow"; glyph: "\u{e72a}"; label: "Arrow"; }
+                Tool { key: "circle"; glyph: "\u{ea3a}"; label: "Circle"; }
+                Tool { key: "box"; glyph: "\u{e739}"; label: "Box"; }
+                Tool { key: "stickers"; glyph: "\u{e76e}"; label: "Stickers"; }
+                Tool { key: "photos"; glyph: "\u{e721}"; label: "Photos"; }
+                Tool { key: "picture"; glyph: "\u{eb9f}"; label: "Picture"; }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; min-width: 0px; }
+        VerticalLayout { alignment: center; HorizontalLayout { spacing: 20px;
+            if !Thumb.desk: LinkButton { glyph: "\u{e7ad}"; text: "Reset to automatic"; enabled: Thumb.edited; clicked => { Thumb.reset(); } }
+            Text { width: 62px; text: Thumb.desk && Thumb.saved == "Automatic" ? "" : Thumb.saved; font-size: 12px; color: Theme.dim; vertical-alignment: center; } } }
+    }
+    HorizontalLayout {
+        spacing: 24px; vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 12px; horizontal-stretch: 1;
+            Stage { vertical-stretch: 1; min-height: 160px; short: root.short; }
+            if !root.short: HorizontalLayout { spacing: 10px; alignment: start;
+                Heading { text: "Background"; font-size: 14px; vertical-alignment: center; }
+                Text { text: Thumb.desk ? "A file from your PC, or search Photos above" : "A scene's picture, or a file from your PC"; font-size: 11px; color: Theme.dim; vertical-alignment: center; } }
+            strip := Flickable {
+                property <length> tall-by: root.short ? 58px : 98px;
+                height: tall-by + 2px;
+                property <length> tile: Thumb.tall ? tall-by * 0.571 : tall-by * 1.735;
+                content-width: max(self.width, Thumb.backgrounds.length * (tile + 12px) + 110px);
+                for b[i] in Thumb.backgrounds: Rectangle {
+                    x: i * (strip.tile + 12px); width: strip.tile; height: strip.tall-by; y: 1px; border-radius: 8px; clip: true; background: Theme.card;
+                    Image { width: 100%; height: 100%; source: b.pic; image-fit: cover; opacity: b-ta.has-hover ? 0.85 : 1; }
+                    if b.chosen: Rectangle { border-radius: 8px; border-width: 3px; border-color: Theme.ink; }
+                    b-ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.background(b.path); } }
+                }
+                Rectangle {
+                    x: Thumb.backgrounds.length * (strip.tile + 12px); width: 96px; height: strip.tall-by; y: 1px; border-radius: 8px; background: f-ta.has-hover ? Theme.card-hover : Theme.card;
+                    accessible-role: button; accessible-label: "Background from a file";
+                    Glyph { y: parent.height / 2 - 23px; height: 20px; text: "\u{e710}"; font-size: 14px; color: Theme.ink; }
+                    Text { y: parent.height / 2 + 5px; text: "From a file"; font-size: 12px; color: Theme.ink; }
+                    f-ta := TouchArea { mouse-cursor: pointer; clicked => { Thumb.background-file(); } }
+                }
+            }
+        }
+        ScrollView { width: 320px; Side { width: 306px; } }
+    }
+}

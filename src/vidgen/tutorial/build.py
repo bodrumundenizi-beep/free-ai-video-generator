@@ -358,7 +358,7 @@ def build(log: dict, title: str = "", app: str = "", cursor: str = "glide",
         "main": [step_at[0], recap_at],
         "title": {"tag": f"{app} tutorial" if app else "Tutorial",
                   "title": title or "How it's done",
-                  "sub": f"{len(steps)} steps · {round(length) - 2} seconds", "until": TITLE},
+                  "sub": f"{len(steps)} step{'s' * (len(steps) != 1)} · {round(length) - 2} seconds", "until": TITLE},
         "recap": {"at": recap_at, "title": "Done!", "rows": [recap_row(s, app) for s in steps]},
         "anchors": anchors(evs, step_at[0], recap_at, log),
     }

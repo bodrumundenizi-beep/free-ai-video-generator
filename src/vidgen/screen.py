@@ -12,9 +12,10 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
 
-from . import mastering
+from . import igpu, mastering
 
 FPS = 30
 HOLD = 30.0   # seconds a step's last frame is held, so a short step still covers its voice
@@ -160,7 +161,7 @@ def can_record(rect, run=None) -> str:
     global METHOD, LAST_FAILURE
     run = run or mastering.run_ffmpeg
     reasons = []
-    for method in ("gdi", "dda"):
+    for method in ("gdi",) if igpu.ON else ("gdi", "dda"):   # dda copies the screen with a graphics card
         try:
             run([*grab_args(rect, method=method), "-frames:v", "1", "-f", "null", "-"])
             METHOD, LAST_FAILURE = method, ""
@@ -170,6 +171,39 @@ def can_record(rect, run=None) -> str:
     LAST_FAILURE = " || ".join(reasons)
     return ("This PC doesn't allow recording the screen. The Log has the reason; the Report a "
             "problem button sends it.")
+
+
+AWAKE_EVERY = 20   # seconds; the shortest screen saver is one minute
+
+
+class _Mouse(ctypes.Structure):
+    _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long), ("data", ctypes.c_ulong), ("flags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong), ("extra", ctypes.c_size_t)]
+
+
+class _Input(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_ulong), ("mouse", _Mouse)]
+
+
+def stir() -> None:
+    """A mouse move of no distance: for Windows somebody is there, and the cursor stays where it is."""
+    ctypes.windll.user32.SendInput(1, ctypes.byref(_Input(0, _Mouse(flags=0x0001))), ctypes.sizeof(_Input))
+
+
+def stay_awake(process, done, every: float = AWAKE_EVERY, stir=stir) -> None:
+    """While ``process`` records: no screen saver, and the screen stays on. A recording waiting for a click ended
+    after a minute, when the screen saver took the screen away (HP, 2026-12-24). Runs in a thread of its own."""
+    if sys.platform != "win32":
+        return
+    # The screen stays on. Microsoft: this call does not stop the screen saver, so the mouse move does that.
+    state = ctypes.windll.kernel32.SetThreadExecutionState
+    state(0x80000000 | 0x1 | 0x2)   # until this thread ends: ES_CONTINUOUS, SYSTEM_REQUIRED, DISPLAY_REQUIRED
+    try:
+        while not done.is_set() and process.poll() is None:
+            stir()
+            done.wait(every)
+    finally:
+        state(0x80000000)
 
 
 class Recorder:
@@ -186,6 +220,8 @@ class Recorder:
             creationflags=0x08000000 if sys.platform == "win32" else 0)
         self.began = clock()
         self.marks = []
+        self.done = threading.Event()
+        threading.Thread(target=stay_awake, args=(self.process, self.done), daemon=True).start()
         # Closing the app mid-recording left ffmpeg recording the screen for good (2026-10-22).
         atexit.register(self.stop)
 
@@ -195,6 +231,7 @@ class Recorder:
     def stop(self) -> float:
         """Finish the file; returns how long the recording is. Safe to call twice."""
         length = self.clock() - self.began
+        self.done.set()
         if self.process.poll() is not None:
             return length
         try:

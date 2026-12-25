@@ -290,3 +290,9 @@ def test_a_small_menu_in_a_big_window_counts_as_a_change():
 
 def test_names_keep_their_dots():
     assert [a.name for a in auto.parse("Search → Find..., Save.")] == ["Search", "Find...", "Save"]
+
+
+def test_quoted_names_as_the_smart_writer_gives_them():
+    actions = auto.parse("click 'File' → open the 'Insert' tab → type '3' → 'Don't save' → Find...")
+    assert [a.name for a in actions] == ["File", "Insert", "type '3'", "Don't save", "Find..."]
+    assert [a.kind for a in actions] == ["click", "click", "hand", "click", "click"]

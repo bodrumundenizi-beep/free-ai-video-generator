@@ -54,6 +54,27 @@ from gui.base import BUILD, CLOSING_WAIT, FlipDialog, HOLD_WAIT, KEY_PROVIDERS, 
 # =============================================================================
 
 
+# Each kind of video has its own colour on Home (5.8): its icon, and a line along the top of its card that fades out.
+FEATURE_COLOURS = {
+    "Text to video": ("#0067C0", "#60CDFF"), "Show it on my PC": ("#2E7D32", "#6CCB5F"),
+    "AI pictures": ("#B35C00", "#FFB454"), "My voice": ("#C2185B", "#FF8FB1"), "Smart writer": ("#8A6D00", "#FCE16A"),
+    "Both shapes at once": ("#00796B", "#5EE6D0"), "Promo video": ("#C62828", "#FF7A6B"),
+    "Tutorial": ("#558B2F", "#B6E36B"), "3D what-if": ("#5E35B1", "#B79CFF"),
+}
+
+
+def _fade_line(colour: tuple[str, str], width: int = 260):
+    """A 4 px line in the colour, fading into the card from left to right (light and dark versions)."""
+    from PIL import Image
+
+    def line(c, card):
+        a, b = [tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in (c, card)]
+        im = Image.new("RGB", (width, 4))
+        im.putdata([tuple(round(x + (y - x) * (k / width) ** 1.3) for x, y in zip(a, b)) for _ in range(4) for k in range(width)])
+        return im
+    return ctk.CTkImage(light_image=line(colour[0], FIELD_BG[0]), dark_image=line(colour[1], FIELD_BG[1]), size=(width, 4))
+
+
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -1240,8 +1261,10 @@ class App(ctk.CTk):
         for glyph, title, line, button, action in self._features():
             tile = ctk.CTkFrame(body, fg_color=FIELD_BG, corner_radius=6)
             tiles.append(tile)
+            colour = FEATURE_COLOURS.get(title, ACCENT)
+            ctk.CTkLabel(tile, text="", image=_fade_line(colour), height=4, anchor="w").pack(fill="x", padx=0, pady=(0, 0))
             ctk.CTkLabel(tile, text=self.icon(glyph), font=self.font_icon_lg,
-                         text_color=ACCENT).pack(anchor="w", padx=12, pady=(12, 4))
+                         text_color=colour).pack(anchor="w", padx=12, pady=(6, 4))
             ctk.CTkLabel(tile, text=title, font=self.font_bold, text_color=TEXT,
                          anchor="w").pack(fill="x", padx=12)
             ctk.CTkLabel(tile, text=line, font=self.font_tiny, text_color=TEXT_MUTED, anchor="w",
@@ -2657,7 +2680,7 @@ class App(ctk.CTk):
                         message = payload["message"]
                         Dialog(self, payload["title"], message, ok=payload["ok"],
                                on_report=None if payload["ok"] else
-                               (lambda: self.open_report(message)))
+                               (lambda m=message: self.open_report(m)))
         except queue.Empty:
             pass
         finally:
@@ -2981,7 +3004,6 @@ class App(ctk.CTk):
     def _writer_row_changed(self, payload=None):
         """The Settings row: what state the Smart writer is in, and what the button does."""
         self._writer_confirm = False
-        model = writer.MODEL
         if payload and payload["event"] == "progress":
             done, total = payload["done"], payload["total"]
             self.writer_state.configure(
@@ -4478,11 +4500,9 @@ class App(ctk.CTk):
 
     def _timeline_at(self, x):
         """(scene index, whether x is on its right edge) for a point on the strip."""
-        start = 4.0
         for i, edge in enumerate(self._timeline_edges):
             if x <= edge:
                 return i, edge - x <= 9
-            start = edge
         return None, False
 
     def _timeline_press(self, event):
@@ -4716,7 +4736,7 @@ class App(ctk.CTk):
 
             try:
                 os.makedirs(PREVIEW_DIR, exist_ok=True)
-                name = hashlib.sha1(f"{key}|{time.time()}".encode()).hexdigest()[:16]
+                name = hashlib.sha1(f"{key}|{time.time()}".encode(), usedforsecurity=False).hexdigest()[:16]
                 path = os.path.join(PREVIEW_DIR, f"board_{name}.png")
                 made = imagegen.make(scene.ai_prompt, size, path, look, backend=backend,
                                      log=self.ui.log, speed=speed, threads=threads,
@@ -4900,8 +4920,8 @@ class App(ctk.CTk):
 
             try:
                 os.makedirs(PREVIEW_DIR, exist_ok=True)
-                name = hashlib.sha1(f"{persona.id}|{speed}|{online}|{text}".encode()
-                                    ).hexdigest()[:16]
+                name = hashlib.sha1(f"{persona.id}|{speed}|{online}|{text}".encode(),
+                                    usedforsecurity=False).hexdigest()[:16]
                 stem = os.path.join(PREVIEW_DIR, f"line_{name}")
                 playable = stem + ".play.wav"
                 if not os.path.exists(playable):

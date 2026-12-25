@@ -1,0 +1,179 @@
+// Tutorial: the page (what is typed belongs to the tab, src/tutorial.rs), and the bar the window becomes while it records.
+import { Theme, Glyph, Heading, Card, SettingRow, Switch, Segmented, ValueLink, LinkButton, QuietButton, MainButton, BigButton, Field, TextBox, JobCard, Job } from "base.slint";
+import { Head, MadeCard } from "features.slint";
+
+export struct CheckLine { kind: string, text: string }
+export struct StepRow { key: string, text: string, guessed: bool, pic: image, has-pic: bool }
+
+export global Tut {
+    in property <string> app;
+    in property <bool> has-app;
+    in property <string> busy;               // "", "analyze", "suggest", "record" or "read"
+    in property <string> note;
+    in property <string> tone;               // "", "good", "bad"
+    in property <int> news;                  // counts up: the page goes to its end
+    in property <bool> near;                 // the note is about the steps: shown under their links
+    in property <[CheckLine]> lines;
+    in-out property <string> title;
+    in-out property <string> steps;
+    in property <int> cursor;
+    in property <int> shape;
+    in property <bool> voice;
+    in property <bool> voice-ok: true;
+    in property <string> voice-why;
+    in property <bool> music: true;
+    in property <bool> recorded;
+    in property <[StepRow]> rows;
+    in property <string> info;
+    in property <bool> ok;
+    in property <string> words;
+    callback act(string);                    // refresh, check, suggest, stop-suggest, record, auto, play
+    callback app-menu(length, length);
+    callback edited(string, string);         // "title" or "steps"
+    callback left();
+    callback pick(string, int);
+    callback word(string, string);
+    callback delete(string);
+    callback make();
+}
+
+export struct BarButton { key: string, text: string, kind: string }
+export global Bar {
+    in property <bool> on;
+    in property <bool> tall;
+    in property <bool> dot;
+    in property <string> head;
+    in property <string> text;
+    in property <string> line;
+    in property <[BarButton]> buttons;
+    callback press(string);
+    callback move();
+}
+
+component Note inherits HorizontalLayout {
+    spacing: 14px;
+    Text { text: Tut.note; font-size: 12px; color: Tut.tone == "bad" ? Theme.warn : Theme.muted; wrap: word-wrap; horizontal-stretch: 1; min-width: 40px; vertical-alignment: center; }
+    if Tut.busy == "suggest": LinkButton { text: "Stop"; clicked => { Tut.act("stop-suggest"); } }
+}
+
+export component TutorialPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <image> pic;
+    in property <length> room-w;
+    callback back();
+    callback stop();
+    callback show-in-folder();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    property <bool> busy: Job.state == "running" || Job.state == "waiting";
+    property <bool> free: Tut.busy == "" && !root.busy;
+    alignment: start; spacing: 0px;
+    Head { title: "Tutorial"; line: "Show how you do something in any app. The app records it, and it becomes a tutorial with zooms, labels and steps."; pic: root.pic; back-label: root.back-label; back => { root.back(); } }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "The app to show"; }
+        Rectangle { height: 14px; }
+        Card {
+            SettingRow { first: true; label: "App"; line: Tut.has-app ? "The window that is recorded" : "Open the app first, then press Refresh";
+                ValueLink { text: Tut.app; clicked(x, y) => { if (root.free) { Tut.app-menu(x, y); } } } }
+            SettingRow { label: "Not in the list?"; line: "Open it, then look again"; LinkButton { text: "Refresh"; enabled: root.free; clicked => { Tut.act("refresh"); } } }
+            SettingRow { label: "Check it first"; line: "Checks the app can be recorded and read"; LinkButton { text: Tut.busy == "analyze" ? "Checking..." : "Analyze"; enabled: root.free && Tut.has-app; clicked => { Tut.act("check"); } } }
+            if Tut.lines.length > 0: VerticalLayout {
+                padding-left: 18px; padding-right: 18px; padding-top: 4px; padding-bottom: 16px; spacing: 7px;
+                for l in Tut.lines: HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout { alignment: start; horizontal-stretch: 0; Glyph { width: 16px; height: 17px; text: l.kind == "ok" ? "\u{e73e}" : l.kind == "problem" ? "\u{e711}" : "\u{e946}"; font-size: 12px;
+                        color: l.kind == "ok" ? Theme.ink : l.kind == "problem" ? Theme.red : Theme.warn; } }
+                    Text { width: root.form-w - 62px; text: l.text; font-size: 12px; color: l.kind == "problem" ? Theme.text : Theme.muted; wrap: word-wrap; }
+                }
+            }
+        }
+        Rectangle { height: 34px; }
+        Heading { text: "What it shows"; }
+        Rectangle { height: 14px; }
+        Rectangle { height: 46px; border-radius: 12px; background: Theme.card;
+            Field { x: 8px; width: parent.width - 16px; bare: true; text <=> Tut.title; hint: "How to add a coloured rectangle"; edited(t) => { Tut.edited("title", t); } left => { Tut.left(); } } }
+        Rectangle { height: 34px; }
+        Heading { text: "The steps"; }
+        Rectangle { height: 14px; }
+        TextBox { height: 118px; text <=> Tut.steps; hint: "Optional: the buttons to click, in order. For example: Insert → Shapes → Rectangle, drag, Shape Fill → Gold\nWhile you record, the bar shows the next one. Do it for me clicks them for you."; edited(t) => { Tut.edited("steps", t); } }
+        Rectangle { height: 8px; }
+        HorizontalLayout {
+            spacing: 24px;
+            LinkButton { glyph: "\u{e945}"; text: "Suggest the steps"; enabled: root.free; clicked => { Tut.act("suggest"); } }
+            LinkButton { glyph: "\u{e7c9}"; text: "Do it for me (the app does the clicks)"; enabled: root.free && Tut.has-app; clicked => { Tut.act("auto"); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if Tut.near && Tut.note != "": Rectangle { height: 10px; }
+        if Tut.near && Tut.note != "": Note { }
+        Rectangle { height: 34px; }
+        Heading { text: "Options"; }
+        Rectangle { height: 14px; }
+        Card {
+            SettingRow { first: true; label: "Cursor"; Segmented { options: ["Glide", "Real path"]; selected: Tut.cursor; picked(i) => { Tut.pick("cursor", i); } } }
+            SettingRow { label: "Shape"; Segmented { options: ["Wide", "Tall"]; selected: Tut.shape; picked(i) => { Tut.pick("shape", i); } } }
+            SettingRow { label: "Read the steps out"; line: Tut.voice-ok ? "In the voice from Settings" : Tut.voice-why; Switch { label: "Read the steps out"; on: Tut.voice && Tut.voice-ok; toggled(v) => { if (Tut.voice-ok) { Tut.pick("voice", v ? 1 : 0); } } } }
+            SettingRow { label: "Music"; Switch { label: "Music"; on: Tut.music; toggled(v) => { Tut.pick("music", v ? 1 : 0); } } }
+        }
+        if Tut.recorded: Rectangle { height: 34px; }
+        if Tut.recorded: Heading { text: "Your recording"; }
+        if Tut.recorded: Rectangle { height: 8px; }
+        if Tut.recorded: Text { width: root.form-w; text: Tut.info; font-size: 12px; color: Tut.ok ? Theme.muted : Theme.warn; wrap: word-wrap; }
+        if Tut.recorded: Rectangle { height: 14px; }
+        if Tut.recorded && Tut.rows.length > 0: Card {
+            for r[i] in Tut.rows: Rectangle {
+                height: r.guessed ? 94px : 86px;
+                if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+                Text { x: 18px; width: 22px; text: i + 1; font-size: 13px; font-weight: 700; color: Theme.ink; }
+                Rectangle { x: 44px; width: 112px; height: 63px; border-radius: 6px; clip: true; background: Theme.field;
+                    if !r.has-pic: Glyph { text: "\u{e714}"; font-size: 14px; color: Theme.dim; }
+                    Image { width: 100%; height: 100%; source: r.pic; image-fit: cover; } }
+                Field { x: 170px; y: r.guessed ? 18px : (parent.height - self.height) / 2; width: parent.width - 226px; text <=> r.text; hint: "What this step says"; accepted => { Tut.word(r.key, r.text); } left => { Tut.word(r.key, r.text); } }
+                if r.guessed: Text { x: 172px; y: 58px; width: parent.width - 230px; text: "Read from the picture: check this name."; font-size: 11px; color: Theme.warn; overflow: elide; }
+                Rectangle { x: parent.width - 46px; width: 32px; height: 32px; border-radius: 8px; background: x-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: button; accessible-label: "Delete this step"; accessible-action-default => { Tut.delete(r.key); }
+                    Glyph { text: "\u{e74d}"; font-size: 13px; color: x-ta.has-hover ? Theme.red : Theme.muted; }
+                    x-ta := TouchArea { mouse-cursor: pointer; clicked => { Tut.delete(r.key); } } }
+            }
+        }
+        Rectangle { height: 24px; }
+        if !Tut.near && Tut.note != "": Note { }
+        if !Tut.near && Tut.note != "": Rectangle { height: 14px; }
+        HorizontalLayout { alignment: end; spacing: 10px;
+            BigButton { main: !Tut.recorded; width: Tut.recorded ? 160px : 220px; text: Tut.busy == "record" ? "Recording..." : Tut.busy == "read" ? "Reading it..." : Tut.recorded ? "Record again" : "Record"; enabled: root.free && Tut.has-app; clicked => { Tut.act("record"); } }
+            if Tut.recorded: BigButton { width: 220px; text: root.busy ? "Making it..." : "Make tutorial"; enabled: root.free && Tut.ok; clicked => { Tut.make(); } } }
+        if Job.state != "": Rectangle { height: 24px; }
+        if Job.state != "" && Job.state != "done": JobCard { stop => { root.stop(); } }
+        if Job.state == "done": MadeCard {
+            title: "Your tutorial is ready"; words: Tut.words; label: "Text to post"; copy: "Copy text";
+            play => { Tut.act("play"); } show-in-folder => { root.show-in-folder(); }
+        }
+    } }
+}
+
+export component BarView inherits Rectangle {
+    background: Theme.card;
+    border-width: 1px; border-color: Theme.field-border;
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 14px; spacing: 12px;
+        if Bar.dot: VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle { width: 9px; height: 9px; border-radius: 5px; background: #FF6B6B; } }
+        VerticalLayout {
+            alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 60px;
+            HorizontalLayout { spacing: 12px; alignment: stretch;
+                if Bar.head != "": Text { text: Bar.head; font-size: 12px; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 0; }
+                Text { accessible-role: text; text: Bar.text; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: Bar.tall || Bar.line == "" ? 1 : 0; overflow: elide; }
+                if !Bar.tall && Bar.line != "": Text { text: Bar.line; font-size: 12px; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; min-width: 20px; overflow: elide; }
+            }
+            if Bar.tall && Bar.line != "": Text { text: Bar.line; font-size: 11px; color: Theme.muted; wrap: word-wrap; max-height: 32px; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle {
+            width: 28px; height: 32px; border-radius: 6px; background: m-ta.has-hover ? Theme.card-hover : transparent;
+            accessible-role: button; accessible-label: "Move the bar to the other edge"; accessible-action-default => { Bar.move(); }
+            Glyph { text: "\u{e8cb}"; font-size: 13px; color: Theme.muted; }
+            m-ta := TouchArea { mouse-cursor: pointer; clicked => { Bar.move(); } } } }
+        for b in Bar.buttons: VerticalLayout { alignment: center; horizontal-stretch: 0;
+            if b.kind == "main": MainButton { text: b.text; clicked => { Bar.press(b.key); } }
+            if b.kind == "link": LinkButton { text: b.text; clicked => { Bar.press(b.key); } }
+            if b.kind == "": QuietButton { text: b.text; clicked => { Bar.press(b.key); } }
+        }
+    }
+}

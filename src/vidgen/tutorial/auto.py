@@ -86,7 +86,7 @@ class Report:
 
     def summary(self) -> str:
         user = [r for r in self.results if r.done_by == "user"]
-        line = f"The app did {self.by_app} of {len(self.results)} steps."
+        line = f"The app did {self.by_app} of {len(self.results)} step{'s' * (len(self.results) != 1)}."
         if user:
             line += " You did: " + "; ".join(
                 f"{r.action.name}" + (f" ({r.why})" if r.why else "") for r in user) + "."
@@ -96,6 +96,7 @@ class Report:
 # ---- the steps ------------------------------------------------------------------------------
 _GROUPS = re.compile(r"\s*(?:,|;|\n)\s*")
 _ARROWS = re.compile(r"\s*(?:→|->|>|\bthen\b)\s*", re.I)
+_QUOTES = "\"'“”‘’"
 _HAND = re.compile(r"^(drag|draw|type|write|scroll|select text|hold)\b", re.I)
 
 
@@ -104,8 +105,8 @@ def parse(text: str) -> list[Action]:
     "click X" and quotes are tidied; drags and typing are left to the user."""
     actions, chain = [], 0
     for group in _GROUPS.split(text or ""):
-        parts = [re.sub(r"(?<!\.)\.$", "", p.strip().strip("\"'“”‘’")).strip()
-                 for p in _ARROWS.split(group)]   # "Find..." keeps its dots
+        parts = [re.sub(r"(?<!\.)\.$", "", p.strip()).strip() for p in _ARROWS.split(group)]   # "Find..." keeps its dots
+        parts = [p.strip(_QUOTES).strip() if p[:1] in tuple(_QUOTES) else p for p in parts]   # type "3" keeps its own
         parts = [p for p in parts if p]
         if not parts:
             continue
@@ -116,7 +117,7 @@ def parse(text: str) -> list[Action]:
                 continue
             name = re.sub(r"^(click|press|open|choose|pick|select|tap)\s+(on\s+|the\s+)?", "",
                           part, flags=re.I).strip()
-            name = re.sub(r"\s+(button|tab|menu|option)$", "", name, flags=re.I).strip()
+            name = re.sub(r"\s+(button|tab|menu|option)$", "", name, flags=re.I).strip(_QUOTES + " ")   # click 'File' (the Smart writer's way)
             actions.append(Action("click", name or part, part, chain))
     return actions
 

@@ -97,11 +97,11 @@ def fetch(tid: str, session=None) -> str:
     return dest
 
 
-def trim(keep=(), cap: int | None = None) -> None:
+def trim(keep=(), cap: int | None = None, root: str | None = None) -> None:
     """Delete the least recently used textures until the folder fits in ``cap`` (default CAP, read
     when called), never the ones in ``keep``."""
     cap = CAP if cap is None else cap
-    root = folder()
+    root = root or folder()
     if not os.path.isdir(root):
         return
     dirs = [os.path.join(root, d) for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)) and d != "thumbs"]

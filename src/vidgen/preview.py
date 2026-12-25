@@ -45,7 +45,7 @@ def probe(path: str) -> tuple[int, int, float]:
 
     result = subprocess.run(
         [mastering.ffmpeg_exe(), "-hide_banner", "-nostdin", "-i", path],
-        capture_output=True, creationflags=_NO_WINDOW,
+        capture_output=True, creationflags=_NO_WINDOW, check=False,   # no output file: exits 1 by design
     )
     info = result.stderr.decode("utf-8", "replace")
     size = re.search(r"Video:.*?\b(\d{2,5})x(\d{2,5})\b", info)

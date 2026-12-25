@@ -194,12 +194,28 @@ _HISTORY = re.compile(r"\b(1[0-9]{3}|20[0-2][0-9]|century|centuries|invent\w*|pa
                       r"founded|named after|regulat\w*|codes?|standards?|database)\b", re.I)
 
 
+_ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+
+
+def _numbers(text: str) -> set[str]:
+    """The numbers in a name, Roman ones too: "World War II" -> {"2"}. A lone "I" counts only after "War"-like words
+    would be guessing, so only II and up, and "I" at the very end ("World War I")."""
+    found = set(re.findall(r"\b\d+\b", text))
+    found |= {_ROMAN[w.lower()] for w in re.findall(r"\b(?:I{2,3}|IV|VI{0,3}|IX|X)\b", text)}
+    if re.search(r"\bI\s*$", text.strip()):
+        found.add("1")
+    return found
+
+
 def _words(text: str) -> set[str]:
     return {w[:5] for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in _STOP}
 
 
 def _sentences(extract: str) -> list[tuple[str, bool]]:
-    """(sentence, is it from the introduction) for every plain sentence of 40-260 characters."""
+    """(sentence, is it from the introduction) for every plain sentence of 40-260 characters. None from a
+    disambiguation page ("Hola ... may refer to:" then places and people of that name)."""
+    if "may refer to" in extract[:400]:
+        return []
     out = []
     for n, part in enumerate(plain_sections(extract)):
         body = re.sub(r"\s+", " ", part.split(": ", 1)[-1] if n else part)
@@ -216,7 +232,8 @@ _NOT_TOPIC = set("a an the my your our their his her its i you we they he she it
                  "just only still forever stopped stop broke went got get became become instead "
                  "city world day time life people person thing everyone everything someone year way "
                  "place country minute minutes hour hours second seconds exist exists existed existence "
-                 "anymore longer turned turn own could".split())
+                 "anymore longer turned turn own could between inside outside without behind across "
+                 "during around near above below through".split())
 
 
 def _topics(topic: str) -> list[str]:
@@ -234,6 +251,11 @@ def _topics(topic: str) -> list[str]:
 
 def _pages_named(http, names: list[str]) -> list[str]:
     """The names that are real articles (after redirects, not disambiguation pages), in order."""
+    return list(dict.fromkeys(t for _n, t in _named(http, names)))
+
+
+def _named(http, names: list[str]) -> list[tuple[str, str]]:
+    """(name, its article) for each name that is a real article, in order."""
     if not names:
         return []
     found = http.get(API, params={"action": "query", "titles": "|".join(n[:1].upper() + n[1:] for n in names[:50]),
@@ -247,54 +269,212 @@ def _pages_named(http, names: list[str]) -> list[str]:
     out = []
     for n in names:
         t = to.get(n.lower(), n[:1].upper() + n[1:])
-        if t in good and t not in out:
-            out.append(t)
+        if t in good:
+            out.append((n, t))
     return out
 
 
+WHATIF_SEARCH = 8     # hits asked of each full-text search
+_FAILED = (requests.RequestException, ValueError, KeyError, TypeError, AttributeError)
+# A page whose first sentence says it is a story, game or ritual is not about what would really
+# happen: "Elevator Game" (an urban-legend ritual) gave half an elevator video's facts (2026-12-08).
+_FICTION = re.compile(r"\b(fictional|fiction|folklore|legends?|myths?|mythology|mythological|rituals?|"
+                      r"games?|novels?|films?|television|episodes?|songs?|albums?|bands?|creepypasta|manga|anime|"
+                      r"hoax|characters?|musicals?|plays?|poems?)\b", re.I)
+
+
+def _intros(http, titles: list[str]) -> dict[str, str]:
+    """The introductions of up to 20 pages, in one request (full texts take one each)."""
+    found = http.get(API, params={"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
+                                  "exlimit": "max", "titles": "|".join(titles[:20]), "redirects": 1,
+                                  "format": "json"}, headers=HEADERS, timeout=TIMEOUT).json()["query"]
+    return {p.get("title", ""): p.get("extract") or "" for p in found.get("pages", {}).values()}
+
+
+def _search(http, text: str) -> list[str]:
+    found = http.get(API, params={"action": "query", "list": "search", "format": "json",
+                                  "srsearch": text, "srlimit": WHATIF_SEARCH},
+                     headers=HEADERS, timeout=TIMEOUT).json()
+    return [h["title"] for h in found["query"]["search"]]
+
+
+def _second_search(topic: str) -> str:
+    """Other words for a second search: the idea's own nouns, any of them
+    ("elevator OR floors"), where the first search wanted all its words on one page."""
+    nouns = [t for t in _topics(topic) if " " not in t]
+    return " OR ".join(nouns[:4])
+
+
 def whatif_facts(question: str, http=None, suggested: list[str] | None = None,
-                 skip=()) -> tuple[list[str], list[str]]:
+                 skip=(), pages: int = WHATIF_PAGES, count: int = WHATIF_FACTS,
+                 explain: bool = False) -> tuple[list[str], list[str]]:
     """(12 sentences for the what-if writer, in page order, and the pages they came from);
-    ([], []) when the web can't be reached. The pages: ``suggested`` (the writer's wiki_pages)
-    that exist, then the idea's own nouns when Wikipedia has
-    an article of that name (full-text search found "Percy Jackson" for lightning and "Friends"
-    for a sofa fire, 2026-12-04), then search hits that aren't a film, game or song. Sentences
-    sharing the idea's words come first, then ones that say what causes what. ``skip``: sentences
-    not to give again (a long what-if's earlier parts already used them)."""
+    ([], []) when the web can't be reached.
+
+    Candidate pages: ``suggested`` (the writer's wiki_pages, only a hint: it differs between PCs)
+    and the idea's own nouns that are real articles (one request), plus a full-text search
+    (another). Before any page is read, one request fetches all their introductions: a page is
+    kept only when its title or first lines share the idea's words and its first sentence isn't
+    about a story, game or ritual. A page named after only one of the idea's words (other than its first
+    noun) also needs another of the idea's words in its first lines. Fewer than 3 left: a second, wider search. The up to 4 most
+    relevant pages are read; ties keep the writer's pages first. At most ~9 requests; a failed
+    extra request keeps what already worked.
+    Sentences sharing 2+ of the idea's words or saying what causes what come first. ``skip``: sentences not to give again (a long what-if's earlier parts).
+    An explainer asks for more ``pages`` and ``count``, and ``explain``: the most relevant page and every
+    page's introduction count most, dates and inventions like any fact ("0.999..." has no words to share)."""
     http = http or requests
     topic = _WHATIF.sub("", question).strip() or question
     words = _words(topic)
+    lowered = question.lower()
+    grim = bool(_GRIM.search(question))   # the idea itself is about it: then its facts are on topic
+
+    def usable(title: str) -> bool:
+        return (not _MEDIA.search(title) and not title.lower().startswith("list of")
+                and (grim or not _GRIM.search(title)))
+
+    candidates: list[str] = []
+
+    def add(titles):
+        for t in titles:   # a word inside a page already picked adds little: "traffic" after "Traffic light"
+            if usable(t) and t not in candidates and not any(t.lower() in u.lower() for u in candidates):
+                candidates.append(t)
+
+    hinted = list(suggested or [])[:4]
     try:
-        named = _pages_named(http, list(suggested or []))
-        if len(named) < 2:   # the idea's nouns only when the writer's pages are missing: they add "Miss", "Caught"
-            named += _pages_named(http, _topics(topic))
-        grim = bool(_GRIM.search(question))   # the idea itself is about it: then its facts are on topic
-        titles = []
-        for t in named:   # a word inside a page already picked adds little: "traffic" after "Traffic light"
-            if not any(t.lower() in u.lower() for u in titles) and (grim or not _GRIM.search(t)):
-                titles.append(t)
-        if len(titles) < WHATIF_PAGES:
-            found = http.get(API, params={"action": "query", "list": "search", "format": "json",
-                                          "srsearch": search_words(topic), "srlimit": 6},
-                             headers=HEADERS, timeout=TIMEOUT).json()
-            titles += [h["title"] for h in found["query"]["search"] if h["title"] not in titles
-                       and not _MEDIA.search(h["title"]) and not h["title"].lower().startswith("list of")
-                       and (grim or not _GRIM.search(h["title"]))
-                       and _words(h["title"]) & words]   # a hit must be about one of the idea's words
-        titles = titles[:WHATIF_PAGES]
-        pool = []
-        for title in titles:
+        named = _named(http, hinted + _topics(topic))
+        add(t for _n, t in named)
+        nouns = [t for n, t in named if n not in hinted]
+        hinted = {t for n, t in named if n in hinted}
+    except _FAILED:
+        hinted, nouns = set(), []
+    try:
+        found = _search(http, search_words(topic))
+        add(found)
+        nouns = [t for t in nouns if t not in found]
+    except _FAILED:
+        pass
+    intros: dict[str, str] = {}
+    subject = next((t for t in _topics(topic) if " " not in t), "")
+
+    def relevance(title: str) -> int:
+        """Idea words in the title, plus ones its first lines add; 0: not about the idea."""
+        intro = intros.get(title)
+        if intro is None:   # its introduction couldn't be fetched: judged by its title only
+            return max(len(_words(title) & words), title in hinted)
+        # the first sentence, past a title that ends in "?" or "!" ("Does It Count If...?" (Japanese: ...) is a manga)
+        first = intro.strip()[:60] + re.split(r"(?<=[.!?])\s", intro.strip()[60:], maxsplit=1)[0]
+        if any(m.lower() not in lowered for m in _FICTION.findall(first)):
+            return 0
+        in_title = _words(title) & words
+        added = (_words(intro[:400]) & words) - in_title
+        # A page named after one of the idea's words says little about the idea ("Week" for "the power
+        # went out for a week", "Floor"), unless that word is the idea's first noun ("Lightning").
+        if (title in nouns and title not in hinted and len(in_title) < 2 and not added
+                and not in_title & _words(subject)):
+            return 0
+        # the writer's page counts even when no word matches by its first 5 letters ("Anxiety" for "anxious")
+        return max(len(in_title) + len(added), title in hinted)
+
+    def check(titles):
+        new = [t for t in titles if t not in intros]
+        for k in range(0, len(new), 20):   # 20 a request: past that, pages were judged by their title alone
+            try:
+                intros.update(_intros(http, new[k:k + 20]))
+            except _FAILED:
+                pass
+
+    check(candidates)
+    if sum(relevance(t) > 0 for t in candidates) < 3 and _second_search(topic):
+        try:
+            more = len(candidates)
+            add(_search(http, _second_search(topic)))
+            check(candidates[more:])
+        except _FAILED:
+            pass
+    ranked = sorted((t for t in candidates if relevance(t) > 0), key=lambda t: -relevance(t))
+    if explain:   # the writer's own pages are the topic's: first, and a search hit must clearly match it
+        # ("thank you in French" found a singer, "count to 5 in Japanese" a novel, ranked above "Japanese numerals"),
+        # with the same number: "world war 1" isn't "World War II"
+        nums = _numbers(topic)
+        ranked = [t for t in ranked if t in hinted] + [t for t in ranked if t not in hinted and (not nums or _numbers(t) <= nums) and (
+            relevance(t) >= 2 and _words(t) & words or _numbers(t) and not _words(t))]   # "0.999..." has only numbers
+    titles, pool = [], []
+    for title in ranked[:pages]:
+        try:
             pool += [(s, intro, title) for s, intro in _sentences(_extract(http, title))]
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+            titles.append(title)
+        except _FAILED:
+            continue
+    if not titles:
         return [], []
     seen, unique = set(skip), []
     for item in pool:
         if item[0] not in seen and (grim or not _GRIM.search(item[0])):
             seen.add(item[0])
             unique.append(item)
-    score = lambda i: (min(len(_words(unique[i][0]) & words), 2) * 1.5   # on topic (more shared words add little)
-                       + min(len(_CAUSE.findall(unique[i][0])), 3)              # says what happens
-                       - 2 * bool(_HISTORY.search(unique[i][0])) + unique[i][1] * .5)
-    best = sorted(sorted(range(len(unique)), key=lambda i: -score(i))[:WHATIF_FACTS])
+
+    def score(i):
+        shared, causes = len(_words(unique[i][0]) & words), len(_CAUSE.findall(unique[i][0]))
+        if explain:
+            return min(shared, 2) * 1.5 + min(causes, 1) + unique[i][1] * 2 + 3 / (1 + titles.index(unique[i][2]))
+        return (min(shared, 2) * 1.5            # on topic (more shared words add little)
+                + min(causes, 3)                 # says what happens
+                + (shared >= 2 or causes > 0)    # either one is what a chain is built from
+                - 2 * bool(_HISTORY.search(unique[i][0])) + unique[i][1] * .5)
+    best = sorted(sorted(range(len(unique)), key=lambda i: -score(i))[:count])
     used = [t for t in titles if any(unique[i][2] == t for i in best)]
     return [unique[i][0] for i in best], used
+
+
+# ---- facts for an explainer (5.8): more of them, and a dictionary for words ----
+EXPLAIN_PAGES = 6
+# Not 30: the writer holds 4096 tokens, and 20 sentences of up to 260 characters, the instructions and
+# an answer with board lines fill about two thirds of it.
+EXPLAIN_FACTS = 20
+WIKTIONARY = "https://en.wiktionary.org/api/rest_v1/page/definition/"
+WORD_FACTS = 4   # meanings per word
+LANGUAGES = ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Hindi", "Turkish", "Japanese",
+             "Chinese", "Mandarin", "Arabic", "Russian", "Korean", "Dutch", "Latin", "Greek"]
+
+
+def word_facts(words: list[str], topic: str = "", http=None) -> list[str]:
+    """What Wiktionary says each word means, as sentences: 'In Spanish, "hola" (interjection) means: hello, hi.'
+    A language the topic names comes first, then English, then the rest. Nothing when it can't be reached."""
+    http = http or requests
+    named = [lang for lang in LANGUAGES if re.search(rf"\b{lang}\b", topic, re.I)]
+    out = []
+    for word in list(dict.fromkeys(w.strip() for w in words if w and w.strip()))[:4]:
+        entries = []
+        for asked in dict.fromkeys([word, word.lower()]):   # "Merci" is a name; "merci" the word
+            try:
+                found = http.get(WIKTIONARY + requests.utils.quote(asked.replace(" ", "_")), headers=HEADERS, timeout=TIMEOUT).json()
+                entries += [e for es in found.values() if isinstance(es, list) for e in es if isinstance(e, dict)]
+            except _FAILED:
+                continue
+        entries.sort(key=lambda e: (e.get("language") not in named, e.get("language") != "English"))
+        for e in entries:
+            meanings = [" ".join(html.unescape(re.sub(r"<[^>]+>", "", str(d.get("definition") or ""))).split())
+                        for d in e.get("definitions") or [] if isinstance(d, dict)]
+            meanings = [m for m in meanings if 2 < len(m) < 200][:2]
+            if meanings:
+                out.append(f'In {e.get("language", "English")}, "{word}" ({str(e.get("partOfSpeech", "word")).lower()}) '
+                           f'means: {"; ".join(meanings)}')
+            if sum(f'"{word}"' in o for o in out) >= WORD_FACTS:
+                break
+    return out
+
+
+_EXPLAIN = re.compile(r"^\s*(?:(?:please\s+)?(?:explain|teach me|tell me about)\s+(?:why\s+|how\s+|what\s+)?|"
+                      r"(?:why|how|what|when|where|who)\s+(?:is|are|does|do|did|was|were|can|can't|cannot|would|to)\s+)|\?+\s*$", re.I)
+
+_MEANS = re.compile(r"\b(?:mean|means|meaning|in english|say|said)\b", re.I)
+
+
+def explain_facts(question: str, http=None, suggested: list[str] | None = None,
+                  words: list[str] | None = None) -> tuple[list[str], list[str]]:
+    """(up to EXPLAIN_FACTS sentences for an explainer, and their sources): what Wiktionary says the ``words``
+    mean ("Wiktionary" is then a source), then Wikipedia as for a what-if, from more pages."""
+    topic = _MEANS.sub(" ", _EXPLAIN.sub("", question)).strip() or question
+    found, pages = whatif_facts(topic, http, suggested, pages=EXPLAIN_PAGES, count=EXPLAIN_FACTS, explain=True)
+    meant = word_facts(words or [], question, http)[:max(4, EXPLAIN_FACTS - len(found))]
+    return meant + found[:EXPLAIN_FACTS - len(meant)], (["Wiktionary"] if meant else []) + pages   # a word's meaning first

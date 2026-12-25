@@ -25,7 +25,7 @@ import subprocess
 import sys
 import zipfile
 
-from . import writer
+from . import igpu, writer
 from .writer import Model
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -103,6 +103,8 @@ def remove() -> None:
 
 def graphics(run=subprocess.run) -> tuple[str, int] | None:
     """(name, memory in MB) of the NVIDIA card, or None when there is none."""
+    if igpu.ON:   # the built-in graphics test version has no My voice
+        return None
     try:
         result = run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
                      capture_output=True, text=True, creationflags=NO_WINDOW, timeout=15)

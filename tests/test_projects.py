@@ -91,3 +91,9 @@ def test_a_render_keeps_its_ai_pictures_in_the_project(monkeypatch, tmp_path):
 
 def test_picture_file_depends_on_key():
     assert projects.picture_file("p", "a|b|9:16") != projects.picture_file("p", "a|b|16:9")
+
+
+def test_cache_and_file_names_keep_their_old_digest():
+    # sha1(..., usedforsecurity=False) must give the same names as before, or old caches and projects break
+    from vidgen import cache
+    assert cache.key("a", 1) == "f74d4b43becf98184bbef8fa"

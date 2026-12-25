@@ -1,0 +1,364 @@
+// Before and after a Classic video: A few questions, Your script, Your video is ready, Make a copy, Translate.
+// What they hold belongs to the tab (src/made.rs).
+import { Theme, Glyph, Heading, Card, SettingRow, Segmented, ValueLink, LinkButton, BigButton, Field, PageTitle, BackLink, BusyCard } from "base.slint";
+
+export struct ScriptLine { voice: string, shows: string }
+export struct LeftLine { index: int, text: string }
+
+export global Draft {
+    in property <string> reason;
+    in property <string> count;
+    in property <string> kinds;          // all of them, in one line
+    in property <string> content;
+    in property <[string]> ages;
+    in property <int> age;
+    in property <string> platform;
+    in property <string> length;
+    in property <int> shape;
+    in property <int> writer;            // 0 Smart writer, 1 Quick split
+    in property <string> hint;
+    in property <string> button;
+    in property <string> busy;
+    in property <float> share: -1;
+    in property <string> doing;          // "", "suggest", "write", "download"
+    in property <string> error;
+    in property <bool> bad;
+    in property <bool> written;          // there is a script to go back to
+    in property <string> by;
+    in property <bool> smart;
+    in property <string> line;
+    in property <string> note;
+    in property <[ScriptLine]> lines;
+    in property <string> left;
+    in property <string> longer;
+    in property <[LeftLine]> dropped;
+    callback menu(string, length, length);   // "content", "platform" or "length"
+    callback pick(string, int);              // "age", "aspect" or "mode"
+    callback act(string);                    // write, stop, longer, use, script
+    callback put-back(int);
+}
+
+export component QuestionsPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    property <bool> writing: Draft.doing != "" && Draft.doing != "suggest";
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    PageTitle { text: "A few questions"; }
+    Rectangle { height: 6px; }
+    Text { width: root.form-w; text: Draft.reason; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+    Rectangle { height: 34px; }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "Your video"; }
+        Rectangle { height: 14px; }
+        Card {
+            opacity: root.writing ? 0.5 : 1;
+            SettingRow { first: true; label: "What kind of video"; line: Draft.kinds; ValueLink { text: Draft.content; clicked(x, y) => { if (!root.writing) { Draft.menu("content", x, y); } } } }
+            SettingRow { label: "Who is it for?"; Segmented { options: Draft.ages; selected: Draft.age; picked(i) => { if (!root.writing) { Draft.pick("age", i); } } } }
+            SettingRow { label: "Where will it go?"; ValueLink { text: Draft.platform; clicked(x, y) => { if (!root.writing) { Draft.menu("platform", x, y); } } } }
+            SettingRow { label: "How long?"; ValueLink { text: Draft.length; clicked(x, y) => { if (!root.writing) { Draft.menu("length", x, y); } } } }
+            SettingRow { label: "Shape"; Segmented { options: ["Tall", "Wide"]; selected: Draft.shape; picked(i) => { if (!root.writing) { Draft.pick("aspect", i); } } } }
+            SettingRow { label: "Written by"; line: Draft.writer == 0 ? "Smart writer: offline, nothing is sent anywhere" : "Quick split: your own words, cut into scenes"; Segmented { options: ["Smart writer", "Quick split"]; selected: Draft.writer; picked(i) => { if (!root.writing) { Draft.pick("mode", i); } } } }
+        }
+        Rectangle { height: 14px; }
+        Text { width: root.form-w; text: "Your text: " + Draft.count; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+        Rectangle { height: 5px; }
+        Text { width: root.form-w; text: Draft.hint; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+        if Draft.error != "": Rectangle { height: 14px; }
+        if Draft.error != "": Text { width: root.form-w; text: Draft.error; font-size: 13px; color: Draft.bad ? Theme.warn : Theme.muted; wrap: word-wrap; }
+        Rectangle { height: 28px; }
+        HorizontalLayout { alignment: end; spacing: 24px;
+            if Draft.written && !root.writing: VerticalLayout { alignment: center; LinkButton { text: "Back to the script"; clicked => { Draft.act("script"); } } }
+            BigButton { width: 220px; text: Draft.doing == "download" ? "Downloading..." : root.writing ? "Writing..." : Draft.button; enabled: !root.writing; clicked => { Draft.act("write"); } } }
+        if Draft.busy != "": Rectangle { height: 24px; }
+        if Draft.busy != "": BusyCard { text: Draft.busy; share: Draft.share; stop => { Draft.act("stop"); } }
+    } }
+}
+
+export component ScriptPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    PageTitle { text: "Your script"; }
+    Rectangle { height: 6px; }
+    Text { width: root.form-w; text: Draft.by + " Read it, then open it in the Storyboard."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+    Rectangle { height: 5px; }
+    Text { text: Draft.line; font-size: 12px; color: Theme.dim; }
+    if Draft.note != "": Rectangle { height: 12px; }
+    if Draft.note != "": Text { width: root.form-w; text: Draft.note; font-size: 13px; color: Theme.warn; wrap: word-wrap; }
+    Rectangle { height: 26px; }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        opacity: Draft.busy != "" ? 0.5 : 1;
+        Card { for l[i] in Draft.lines: Rectangle {
+            if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+            HorizontalLayout {
+                padding: 13px; padding-left: 18px; padding-right: 18px; spacing: 12px;
+                Text { width: 22px; text: (i + 1) + "."; font-size: 13px; color: Theme.dim; }
+                VerticalLayout { spacing: 5px; width: root.form-w - 70px;
+                    Text { width: root.form-w - 70px; text: l.voice; font-size: 13px; color: Theme.text; wrap: word-wrap; }
+                    Text { width: root.form-w - 70px; text: l.shows; font-size: 11px; color: Theme.dim; overflow: elide; } }
+            }
+        } }
+        if Draft.left != "": Rectangle { height: 26px; }
+        if Draft.left != "": HorizontalLayout { spacing: 16px;
+            Text { text: Draft.left; font-size: 13px; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if Draft.longer != "": LinkButton {  text: Draft.longer; enabled: Draft.busy == ""; clicked => { Draft.act("longer"); } } }
+        if Draft.left != "": Rectangle { height: 8px; }
+        if Draft.left != "": Card { for l[i] in Draft.dropped: Rectangle {
+            if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+            HorizontalLayout {
+                padding: 9px; padding-left: 18px; padding-right: 18px; spacing: 16px;
+                VerticalLayout { alignment: center; horizontal-stretch: 1; min-width: 40px; Text { width: root.form-w - 116px; text: l.text; font-size: 12px; color: Theme.dim; wrap: word-wrap; } }
+                VerticalLayout { alignment: center; horizontal-stretch: 0; LinkButton { text: "Put back"; enabled: Draft.busy == ""; clicked => { Draft.put-back(l.index); } } }
+            }
+        } }
+        Rectangle { height: 26px; }
+        HorizontalLayout { spacing: 12px;
+            if Draft.smart: VerticalLayout { alignment: center; LinkButton { text: "Write it again"; enabled: Draft.busy == ""; clicked => { Draft.act("write"); } } }
+            Text { text: Draft.smart ? "Not quite right? Each try comes out a little different." : "You can change every line in the Storyboard."; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; min-width: 20px; overflow: elide; }
+            BigButton { width: 220px; text: "Open in Storyboard"; enabled: Draft.busy == ""; clicked => { Draft.act("use"); } } }
+    } }
+    if Draft.error != "" && Draft.busy == "": Rectangle { height: 16px; }
+    if Draft.error != "" && Draft.busy == "": Text { width: root.form-w; text: Draft.error; font-size: 13px; color: Draft.bad ? Theme.warn : Theme.muted; wrap: word-wrap; }
+    if Draft.busy != "": Rectangle { height: 24px; }
+    if Draft.busy != "": HorizontalLayout { alignment: start; BusyCard { width: root.form-w; text: Draft.busy; share: Draft.share; stop => { Draft.act("stop"); } } }
+}
+
+// --- Your video is ready ----------------------------------------------------------------------------------------
+export struct Posting { name: string, text: string }
+
+export global Made {
+    in property <bool> loaded;
+    in property <bool> gone;
+    in property <string> info;           // its title, length, shape and folder
+    in property <image> poster;
+    in property <bool> has-poster;
+    in property <float> ratio: 0.5625;   // width / height
+    in property <image> frame;           // while it plays
+    in property <string> state;          // "", "loading", "playing"
+    in property <string> trouble;
+    in property <[string]> names;
+    in property <int> at;
+    in property <string> both;           // the line under the versions
+    in property <[Posting]> post;
+    in property <bool> writing;
+    in property <string> copied;         // which of the three was just copied
+    in-out property <string> wish;
+    in property <bool> has-thumb;
+    in property <bool> tip;
+    callback pick(int);
+    callback act(string);                // play, player, folder, thumb, board, translate, change, key, no-tip
+    callback copy(string);
+    callback edited(string);
+}
+
+export component ResultPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(900px, root.room-w - 56px);
+    property <length> pic-w: Made.ratio > 1.05 ? min(440px, form-w) : min(270px, form-w);
+    property <length> pic-h: pic-w / Made.ratio;
+    property <bool> stacked: form-w - pic-w < 370px;
+    property <length> side-w: stacked ? form-w : form-w - pic-w - 28px;
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    PageTitle { text: Made.gone ? "This video is gone" : "Your video is ready"; }
+    Rectangle { height: 6px; }
+    Text { width: root.form-w; text: Made.gone ? "Its file was moved or deleted. The script is still in My videos if you kept it." : Made.info; font-size: 13px; color: Theme.muted; overflow: elide; }
+    Rectangle { height: 26px; }
+    if Made.loaded && !Made.gone: Rectangle {
+        height: root.stacked ? left.preferred-height + 26px + right.preferred-height : max(left.preferred-height, right.preferred-height);
+        left := VerticalLayout {
+            x: 0; y: 0; width: root.pic-w; height: self.preferred-height; alignment: start; spacing: 0px;
+            Rectangle {
+                height: root.pic-h; border-radius: 12px; clip: true; background: Theme.card;
+                accessible-role: button; accessible-label: Made.state == "playing" ? "Stop" : "Play"; accessible-action-default => { Made.act("play"); }
+                Image { width: 100%; height: 100%; source: Made.state == "playing" ? Made.frame : Made.poster; image-fit: cover; }
+                if Made.state != "playing": Rectangle { width: 64px; height: 64px; border-radius: 32px; background: pic-ta.has-hover ? #000000C0 : #00000090;
+                    Glyph { x: Made.state == "" ? 23px : 22px; text: Made.state == "" ? "\u{f5b0}" : "\u{e712}"; font-size: 22px; color: #FFFFFF; } }
+                if Made.state == "playing" && pic-ta.has-hover: Rectangle { width: 64px; height: 64px; border-radius: 32px; background: #00000090;
+                    Rectangle { width: 18px; height: 18px; border-radius: 3px; background: #FFFFFF; } }
+                pic-ta := TouchArea { mouse-cursor: pointer; clicked => { Made.act("play"); } }
+            }
+            if Made.names.length > 1: Rectangle { height: 12px; }
+            if Made.names.length > 1: HorizontalLayout { alignment: center; Segmented { options: Made.names; selected: Made.at; picked(i) => { Made.pick(i); } } }
+            if Made.names.length > 1: Rectangle { height: 8px; }
+            if Made.names.length > 1: Text { width: root.pic-w; text: Made.both; font-size: 12px; color: Theme.dim; horizontal-alignment: center; wrap: word-wrap; }
+            if Made.trouble != "": Rectangle { height: 10px; }
+            if Made.trouble != "": Text { width: root.pic-w; text: Made.trouble; font-size: 12px; color: Theme.warn; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        right := VerticalLayout {
+            x: root.stacked ? 0 : root.pic-w + 28px; y: root.stacked ? left.preferred-height + 26px : 0;
+            width: root.side-w; height: self.preferred-height; alignment: start; spacing: 0px;
+            if Made.writing || Made.post.length > 0: Heading { text: "For posting"; }
+            if Made.writing || Made.post.length > 0: Rectangle { height: 14px; }
+            if Made.writing && Made.post.length == 0: Rectangle { height: 62px; border-radius: 12px; background: Theme.card;
+                Text { x: 18px; width: parent.width - 36px; height: 100%; text: "Writing a title, a description and tags..."; font-size: 13px; color: Theme.muted; vertical-alignment: center; overflow: elide; } }
+            if Made.post.length > 0: Card { for p[i] in Made.post: Rectangle {
+                if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+                HorizontalLayout {
+                    padding: 13px; padding-left: 18px; padding-right: 18px; spacing: 16px;
+                    VerticalLayout { alignment: center; spacing: 6px; width: root.side-w - 112px;
+                        Text { text: p.name; font-size: 11px; color: Theme.dim; }
+                        Text { width: root.side-w - 112px; height: min(94px, self.preferred-height); text: p.text; font-size: 13px; color: Theme.text; wrap: word-wrap; overflow: elide; } }
+                    VerticalLayout { alignment: center; width: 60px; HorizontalLayout { alignment: end; LinkButton { text: Made.copied == p.name ? "Copied" : "Copy"; clicked => { Made.copy(p.name); } } } }
+                }
+            } }
+            if Made.writing || Made.post.length > 0: Rectangle { height: 30px; }
+            Heading { text: "Want something different?"; }
+            Rectangle { height: 14px; }
+            Rectangle { height: 46px; border-radius: 12px; background: Theme.card;
+                Field { x: 8px; width: parent.width - 120px; bare: true; text <=> Made.wish; hint: "Make it shorter, or: a more exciting start"; edited(t) => { Made.edited(t); } accepted => { Made.act("change"); } }
+                LinkButton { x: parent.width - self.width - 18px; text: "Change it"; bold: true; enabled: Made.wish != ""; clicked => { Made.act("change"); } } }
+            Rectangle { height: 22px; }
+            links := Rectangle {
+                // in one line, or two when there is no room
+                property <bool> two: root.side-w < 520px;
+                height: self.two ? 60px : 28px;
+                HorizontalLayout { x: 0; y: 0; height: 28px; alignment: start; spacing: 24px;
+                    LinkButton { text: "Open in Storyboard"; clicked => { Made.act("board"); } }
+                    LinkButton { text: "Make it in another language"; clicked => { Made.act("translate"); } }
+                    if !links.two && Made.has-thumb: LinkButton { text: "Open thumbnail"; clicked => { Made.act("thumb"); } }
+                    if !links.two: LinkButton { text: "Open in player"; clicked => { Made.act("player"); } } }
+                if links.two: HorizontalLayout { x: 0; y: 32px; height: 28px; alignment: start; spacing: 24px;
+                    if Made.has-thumb: LinkButton { text: "Open thumbnail"; clicked => { Made.act("thumb"); } }
+                    LinkButton { text: "Open in player"; clicked => { Made.act("player"); } } }
+            }
+            Rectangle { height: 26px; }
+            HorizontalLayout { alignment: end; spacing: 10px;
+                BigButton { width: 170px; main: false; text: "Show in folder"; clicked => { Made.act("folder"); } }
+                BigButton { width: 170px; text: Made.state == "" ? "Play" : Made.state == "loading" ? "One moment..." : "Stop"; clicked => { Made.act("play"); } } }
+            if Made.tip: Rectangle { height: 28px; }
+            if Made.tip: Rectangle { border-radius: 12px; background: Theme.card;
+                VerticalLayout { padding: 14px; padding-left: 18px; padding-right: 18px; spacing: 6px;
+                    Text { width: root.side-w - 36px; text: "Tip: with a free Pexels or Pixabay key the app can also use real video clips."; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+                    HorizontalLayout { alignment: start; spacing: 22px; LinkButton { text: "Get a free key"; clicked => { Made.act("key"); } } LinkButton { text: "Don't show again"; ink: Theme.dim; clicked => { Made.act("no-tip"); } } } } }
+        }
+    }
+}
+
+// --- Make a copy, Translate ------------------------------------------------------------------------------------
+export global Copy {
+    in property <bool> loaded;
+    in property <bool> gone;
+    in property <image> pic;
+    in property <bool> has-pic;
+    in property <bool> wide-pic;
+    in property <string> title;
+    in property <int> shape;
+    in property <string> voice;
+    in property <string> note;
+    in property <string> failed;
+    callback pick-shape(int);
+    callback voice-menu(length, length);
+    callback make(bool);                 // true: make the video at once
+}
+export global Words {                    // Translate
+    in property <bool> loaded;
+    in property <bool> gone;
+    in property <string> language;
+    in property <string> voice;
+    in property <string> note;           // the Smart writer isn't there
+    in property <string> said;
+    in property <string> tone;
+    in property <bool> busy;
+    callback language-menu(length, length);
+    callback voice-menu(length, length);
+    callback go();
+    callback stop();
+    callback set-up();
+}
+
+// what Make a copy and Translate start with: the video's own picture, the page's name, whose copy it is
+component VideoHead inherits VerticalLayout {
+    in property <string> back-label;
+    in property <string> title;
+    in property <string> line;
+    in property <length> form-w;
+    callback back();
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    HorizontalLayout {
+        alignment: start; spacing: 24px;
+        Rectangle { width: Copy.wide-pic ? 176px : 76px; height: Copy.wide-pic ? 99px : 135px; border-radius: 10px; clip: true; background: Theme.card;
+            if !Copy.has-pic: Glyph { text: "\u{e8f1}"; font-size: 18px; color: Theme.dim; }
+            Image { width: 100%; height: 100%; source: Copy.pic; image-fit: cover; } }
+        VerticalLayout { alignment: center; spacing: 8px; width: root.form-w - (Copy.wide-pic ? 200px : 100px);
+            PageTitle { text: root.title; }
+            Text { width: parent.width; text: Copy.title; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; }
+            Text { width: parent.width; text: root.line; font-size: 13px; color: Theme.muted; wrap: word-wrap; } }
+    }
+    Rectangle { height: 34px; }
+}
+
+export component CopyPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    alignment: start; spacing: 0px;
+    VideoHead { back-label: root.back-label; back => { root.back(); } form-w: root.form-w; title: "Make a copy";
+        line: Copy.gone ? "This video can't be found any more." : "The same video in the other shape or with another voice. The original is kept as it is."; }
+    if Copy.loaded && !Copy.gone: HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "The copy"; }
+        Rectangle { height: 14px; }
+        Card {
+            SettingRow { first: true; label: "Shape"; Segmented { options: ["Tall", "Wide"]; selected: Copy.shape; picked(i) => { Copy.pick-shape(i); } } }
+            SettingRow { label: "Voice"; ValueLink { text: Copy.voice; clicked(x, y) => { Copy.voice-menu(x, y); } } }
+        }
+        Rectangle { height: 14px; }
+        Text { width: root.form-w; text: Copy.note; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+        if Copy.failed != "": Rectangle { height: 10px; }
+        if Copy.failed != "": Text { width: root.form-w; text: Copy.failed; font-size: 13px; color: Theme.warn; wrap: word-wrap; }
+        Rectangle { height: 28px; }
+        HorizontalLayout { alignment: end; spacing: 10px;
+            BigButton { main: false; width: 170px; text: "Make the video"; clicked => { Copy.make(true); } }
+            BigButton { width: 220px; text: "Open in Storyboard"; clicked => { Copy.make(false); } } }
+    } }
+}
+
+export component TranslatePage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    alignment: start; spacing: 0px;
+    VideoHead { back-label: root.back-label; back => { root.back(); } form-w: root.form-w; title: "Translate";
+        line: Words.gone ? "This video can't be found any more." : "The same video in another language, as a copy. The original is kept as it is."; }
+    if Words.loaded && !Words.gone: HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "Translate into"; }
+        Rectangle { height: 14px; }
+        Card {
+            opacity: Words.busy ? 0.5 : 1;
+            SettingRow { first: true; label: "Language"; ValueLink { text: Words.language; clicked(x, y) => { if (!Words.busy) { Words.language-menu(x, y); } } } }
+            SettingRow { label: "Voice"; ValueLink { text: Words.voice; clicked(x, y) => { if (!Words.busy) { Words.voice-menu(x, y); } } } }
+        }
+        Rectangle { height: 14px; }
+        Text { width: root.form-w; font-size: 12px; color: Theme.dim; wrap: word-wrap;
+               text: "The Smart writer translates the lines on this PC. Its translations are understandable but have mistakes, so the copy opens in the Storyboard first: check the lines there. Pictures, clips and cards stay the same; the voice and the captions change."; }
+        if Words.note != "": Rectangle { height: 12px; }
+        if Words.note != "": HorizontalLayout { alignment: start; spacing: 18px;
+            Text { max-width: root.form-w - 120px; text: Words.note; font-size: 13px; color: Theme.warn; wrap: word-wrap; vertical-alignment: center; }
+            VerticalLayout { alignment: center; LinkButton { text: "Open Settings"; clicked => { Words.set-up(); } } } }
+        if Words.said != "" && !Words.busy: Rectangle { height: 12px; }
+        if Words.said != "" && !Words.busy: Text { width: root.form-w; text: Words.said; font-size: 13px; color: Words.tone == "bad" ? Theme.warn : Theme.muted; wrap: word-wrap; }
+        Rectangle { height: 28px; }
+        HorizontalLayout { alignment: end; BigButton { width: 220px; text: Words.busy ? "Translating..." : "Translate"; enabled: !Words.busy && Words.note == ""; clicked => { Words.go(); } } }
+        if Words.busy: Rectangle { height: 24px; }
+        if Words.busy: BusyCard { text: Words.said; stop => { Words.stop(); } }
+    } }
+}

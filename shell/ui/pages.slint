@@ -1,0 +1,282 @@
+// My videos and the Dashboard
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Glyph, MainButton, QuietButton, LinkButton, PageTitle, Heading, Field, Card, SettingRow } from "base.slint";
+
+export struct VideoCard { id: string, title: string, info: string, words: string, picture: string, state: string,
+                          draft: bool, missing: bool, has-video: bool }
+export struct Pair { name: string, value: string }
+export struct SetupLine { name: string, ready: bool, button: string, go: string }
+export struct SizeLine { name: string, value: string, share: float }
+
+export global Library {
+    in property <[VideoCard]> items;
+    in property <int> total;
+    in property <bool> loaded;
+    in-out property <string> query;
+    in-out property <string> renaming;
+    in-out property <length> scroll;
+    callback open(string);
+    callback menu(string, length, length);
+    callback search(string);
+    callback rename(string, string);
+    callback start();
+    pure callback picture(string) -> image;
+}
+
+export global Dash {
+    in property <bool> loaded;
+    in property <int> made;
+    in property <[Pair]> tiles;
+    in property <[int]> weeks;
+    in property <int> top: 1;
+    in property <[Pair]> most;
+    in property <[VideoCard]> recent;
+    in property <bool> more;
+    in property <[SetupLine]> setup;
+    in property <string> used;
+    in property <[SizeLine]> sizes;
+    in property <string> told;
+    in-out property <length> scroll;
+    callback go(string);
+    callback clear();
+}
+
+// one video: its picture (or a draft's words), its name, when it was made; the dots open what you can do with it
+component VideoTile inherits Rectangle {
+    in property <VideoCard> data;
+    in property <length> pic-h: root.width * 4 / 3;
+    in property <bool> renaming: Library.renaming == data.id && data.id != "";
+    property <bool> over: ta.has-hover || dots.has-hover;
+    pic := Rectangle {
+        x: 0; y: 0; width: 100%; height: root.pic-h; border-radius: 12px; clip: true; background: Theme.card;
+        if root.data.picture != "": Image { width: 100%; height: 100%; source: Library.picture(root.data.picture); image-fit: cover; }
+        if root.data.picture == "": Text {
+            x: 14px; y: 14px; width: parent.width - 28px; height: parent.height - 28px;
+            text: root.data.words; font-size: 11px; color: Theme.muted; wrap: word-wrap; overflow: elide;
+        }
+        Rectangle { background: #FFFFFF; opacity: root.over ? 0.07 : 0; animate opacity { duration: Theme.fast; } }
+        if root.data.state != "": Rectangle {
+            x: 8px; y: 8px; height: 24px; width: working.preferred-width + 20px; border-radius: 12px; background: #101011E0;
+            working := Text { text: root.data.state; font-size: 11px; font-weight: 700; color: #3DDBB0; vertical-alignment: center; }
+        }
+    }
+    ta := TouchArea {
+        height: root.renaming ? root.pic-h : parent.height; y: 0;
+        mouse-cursor: pointer;
+        accessible-role: button; accessible-label: root.data.title; accessible-action-default => { Library.open(root.data.id); }
+        clicked => { Library.open(root.data.id); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Library.menu(root.data.id, self.absolute-position.x + self.mouse-x + 250px, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    if !root.renaming: Text {
+        x: 0; y: root.pic-h + 10px; width: parent.width - 30px; height: 20px; vertical-alignment: center;
+        text: root.data.title; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide;
+    }
+    if root.renaming: Field {
+        x: 0; y: root.pic-h + 5px; width: parent.width; height: 32px;
+        text: root.data.title;
+        init => { self.take-all(); }
+        accepted(t) => { Library.rename(root.data.id, t); }
+        left => { if (Library.renaming == root.data.id) { Library.rename(root.data.id, self.text); } }
+    }
+    if !root.renaming: Rectangle {
+        x: parent.width - 28px; y: root.pic-h + 6px; width: 28px; height: 28px; border-radius: 6px;
+        background: dots.has-hover ? Theme.card-hover : transparent;
+        Glyph { text: "\u{e712}"; font-size: 14px; color: root.over ? Theme.text : Theme.dim; }
+    }
+    dots := TouchArea {
+        x: parent.width - 28px; y: root.pic-h + 6px; width: root.renaming ? 0px : 28px; height: 28px;
+        mouse-cursor: pointer;
+        accessible-role: button; accessible-label: "More for " + root.data.title;
+        accessible-action-default => { Library.menu(root.data.id, self.absolute-position.x + 28px, self.absolute-position.y + 32px); }
+        clicked => { Library.menu(root.data.id, self.absolute-position.x + 28px, self.absolute-position.y + 32px); }
+    }
+    HorizontalLayout {
+        x: 0; y: root.pic-h + (root.renaming ? 42px : 33px); height: 20px; width: parent.width; spacing: 8px; alignment: start;
+        if root.data.draft: Rectangle {
+            width: draft-text.preferred-width + 14px; border-radius: 5px; background: Theme.card;
+            draft-text := Text { text: "Draft"; font-size: 11px; color: Theme.ink; vertical-alignment: center; }
+        }
+        Text { text: root.data.info; font-size: 11px; color: root.data.missing ? Theme.red : Theme.dim; vertical-alignment: center; overflow: elide; max-width: root.width - (root.data.draft ? 60px : 0px); }
+    }
+}
+
+export component VideosPage inherits Rectangle {
+    in property <length> room-w;      // the page's width, known without asking the layout
+    property <length> inner: room-w - 56px;
+    property <bool> tight: inner < 560px;
+    VerticalLayout {
+        padding-left: 26px; padding-top: 22px; spacing: 0px;
+        Rectangle {
+            height: root.tight ? 104px : 62px;
+            PageTitle { x: 0; y: 0; text: "My videos"; }
+            Text { x: 0; y: 42px; font-size: 13px; color: Theme.muted;
+                   text: !Library.loaded ? "" : Library.items.length != Library.total ? Library.items.length + " of " + Library.total + " videos" : Library.total + (Library.total == 1 ? " video" : " videos"); }
+            Rectangle {
+                width: root.tight ? root.inner : 320px; height: 38px; x: root.inner - self.width; y: root.tight ? 66px : 10px;
+                border-radius: 10px; background: Theme.card; border-width: 1px; border-color: find.has-focus ? Theme.ink : transparent;
+                Glyph { x: 12px; text: "\u{e721}"; font-size: 13px; color: Theme.dim; }
+                find := Field { x: 28px; width: parent.width - (Library.query != "" ? 62px : 36px); height: 100%; bare: true; hint: "Search titles and scripts"; text <=> Library.query; edited(t) => { Library.search(t); } }
+                if Library.query != "": TouchArea {
+                    x: parent.width - 34px; width: 34px; mouse-cursor: pointer;
+                    clicked => { Library.query = ""; Library.search(""); }
+                    Glyph { text: "\u{e711}"; font-size: 10px; color: parent.has-hover ? Theme.text : Theme.dim; }
+                }
+            }
+        }
+        Rectangle { height: 16px; }
+        if Library.loaded && Library.items.length == 0: VerticalLayout {
+            alignment: start; spacing: 16px; padding-top: 14px;
+            HorizontalLayout { alignment: start;   // a fixed width would hold the whole window's column to it
+            Text {
+                text: Library.total > 0 ? "Nothing matches that search." : "Videos you make appear here, so you can open them again in the Storyboard and change them. One you leave without making it is kept here too, as a draft.";
+                font-size: 13px; color: Theme.muted; wrap: word-wrap; width: min(root.inner, 640px);
+            }
+            }
+            if Library.total == 0: HorizontalLayout { alignment: start; MainButton { text: "Make your first video"; clicked => { Library.start(); } } }
+        }
+        view := ScrollView {
+            vertical-stretch: 1;
+            content-y <=> Library.scroll;
+            content-width: self.visible-width;
+            content-height: grid.height;
+            grid := Rectangle {
+                x: 0; y: 0;
+                property <length> gap: 24px;
+                property <int> cols: max(1, floor((root.inner + gap) / (188px + gap)));
+                property <length> card-w: min(270px, (root.inner - (cols - 1) * gap) / cols);
+                property <length> step: card-w * 4 / 3 + 80px;
+                width: root.inner;
+                height: ceil(Library.items.length / cols) * step + 10px;
+                for v[i] in Library.items: Rectangle {
+                    x: mod(i, grid.cols) * (grid.card-w + grid.gap); y: floor(i / grid.cols) * grid.step;
+                    width: grid.card-w; height: grid.step - 20px;
+                    // only what can be seen is drawn: a thousand videos cost no more than twenty
+                    if self.y + grid.step > -Library.scroll - 200px && self.y < -Library.scroll + view.height + 200px: VideoTile { data: v; }
+                }
+            }
+        }
+    }
+}
+
+component Tile inherits VerticalLayout {
+    in property <Pair> data;
+    alignment: start; spacing: 2px;
+    Text { text: root.data.name; font-family: Theme.title-font; font-size: 38px; font-weight: 700; color: Theme.text; }
+    Text { text: root.data.value; font-size: 13px; color: Theme.muted; }
+}
+
+component Chart inherits Rectangle {
+    border-radius: 12px; background: Theme.card; height: 220px;
+    property <length> step: (self.width - 48px) / max(1, Dash.weeks.length);
+    for n[i] in Dash.weeks: Rectangle {
+        x: 24px + i * root.step; width: root.step; y: 0; height: 100%;
+        property <length> bar: n == 0 ? 3px : max(6px, 138px * n / max(1, Dash.top));
+        Rectangle { width: min(44px, parent.width * 0.46); height: parent.bar; y: 178px - self.height; border-radius: min(6px, self.height / 2); background: n == 0 ? Theme.field-border : Theme.ink; }
+        if n > 0: Text { y: 178px - parent.bar - 20px; text: n; font-size: 11px; color: Theme.text; }
+        Text { y: 190px; text: i == Dash.weeks.length - 1 ? "now" : (Dash.weeks.length - 1 - i) + "w"; font-size: 11px; color: Theme.dim; }
+    }
+}
+
+component Most inherits Card {
+    for m[i] in Dash.most: SettingRow { first: i == 0; label: m.name; Text { text: m.value; font-size: 13px; color: Theme.muted; } }
+}
+
+component Setups inherits Card {
+    for l[i] in Dash.setup: SettingRow {
+        first: i == 0; label: l.name;
+        if l.ready: Glyph { text: "\u{e73e}"; font-size: 14px; color: Theme.ink; }
+        if !l.ready: LinkButton { text: l.button; clicked => { Dash.go(l.go); } }
+    }
+}
+
+component Storage inherits Rectangle {
+    border-radius: 12px; background: Theme.card;
+    VerticalLayout {
+        padding: 18px; spacing: 12px; alignment: start;
+        Text { text: Dash.used; font-size: 13px; font-weight: 700; color: Theme.text; }
+        line := Rectangle {
+            height: 8px; border-radius: 4px; background: Theme.divider; clip: true;
+            HorizontalLayout {
+                alignment: start; spacing: 2px;
+                for s[i] in Dash.sizes: Rectangle { width: s.share == 0 ? 0px : max(3px, (line.width - 4px) * s.share); background: i == 0 ? Theme.ink : i == 1 ? (Theme.dark ? #14876A : #6DBFA3) : Theme.dim; }
+            }
+        }
+        for s[i] in Dash.sizes: HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: i == 0 ? Theme.ink : i == 1 ? (Theme.dark ? #14876A : #6DBFA3) : Theme.dim; } }
+            Text { text: s.name; font-size: 13px; color: Theme.muted; horizontal-stretch: 1; overflow: elide; }
+            Text { text: s.value; font-size: 13px; color: Theme.text; }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            LinkButton { text: "Clear kept clips and voices"; clicked => { Dash.clear(); } }
+            Text { text: Dash.told; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+    }
+}
+
+export component DashboardPage inherits Rectangle {
+    in property <length> room-w;
+    property <length> inner: room-w - 56px;
+    property <bool> two: inner >= 760px;
+    property <length> half: two ? (inner - 32px) / 2 : inner;
+    sv := ScrollView {
+        content-y <=> Dash.scroll;
+        content-width: self.visible-width;
+        content-height: max(body.preferred-height, self.visible-height);
+        body := VerticalLayout {
+            x: 0; y: 0; width: sv.visible-width;
+            padding-left: 26px; padding-right: 30px; padding-top: 22px; padding-bottom: 30px; alignment: start;
+            PageTitle { text: "Dashboard"; }
+            Rectangle { height: 26px; }
+            if Dash.loaded && Dash.made == 0: Rectangle {
+                border-radius: 12px; background: Theme.card;
+                VerticalLayout {
+                    padding: 20px; spacing: 14px;
+                    Text { text: "Your numbers appear here after your first video"; font-size: 14px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    HorizontalLayout { alignment: start; MainButton { text: "Make your first video"; clicked => { Dash.go("create"); } } }
+                }
+            }
+            if Dash.made > 0: Rectangle {
+                height: root.inner < 560px ? 164px : 76px;
+                for t[i] in Dash.tiles: Tile {
+                    data: t; width: self.preferred-width;
+                    x: root.inner < 560px ? mod(i, 2) * root.inner / 2 : i * min(168px, root.inner / 4);
+                    y: root.inner < 560px ? floor(i / 2) * 84px : 0px;
+                }
+            }
+            if Dash.made > 0: Rectangle {
+                height: root.two ? 292px : 552px;
+                Heading { x: 0; y: 30px; text: "Videos per week"; }
+                Chart { x: 0; y: 62px; width: root.half; }
+                Heading { x: root.two ? root.half + 32px : 0px; y: root.two ? 30px : 306px; text: "What you use most"; }
+                Most { x: root.two ? root.half + 32px : 0px; y: root.two ? 62px : 338px; width: root.half; height: 184px; }
+            }
+            if Dash.recent.length > 0: rec := Rectangle {
+                property <int> cols: clamp(floor((root.inner + 20px) / 150px), 2, 6);
+                property <length> card-w: min(190px, (root.inner - (cols - 1) * 20px) / cols);
+                height: 44px + card-w * 4 / 3 + 60px;
+                Heading { x: 0; y: 4px; text: "Recent videos"; }
+                LinkButton { x: root.inner - self.width; y: 0; text: "All videos"; clicked => { Dash.go("projects"); } }
+                for v[i] in Dash.recent: Rectangle {
+                    visible: i < rec.cols;
+                    x: i * (rec.card-w + 20px); y: 38px; width: rec.card-w; height: rec.card-w * 4 / 3 + 60px;
+                    if i < rec.cols: VideoTile { data: v; }
+                }
+            }
+            if Dash.more: ends := Rectangle {
+                property <length> setup-h: Dash.setup.length * 46px;
+                property <length> store-h: 208px;
+                height: root.two ? 62px + max(self.setup-h, self.store-h) : 100px + self.setup-h + self.store-h + 26px;
+                Heading { x: 0; y: 24px; text: "Setup"; }
+                Setups { x: 0; y: 56px; width: root.half; height: ends.setup-h; }
+                Heading { x: root.two ? root.half + 32px : 0px; y: root.two ? 24px : 80px + ends.setup-h; text: "Storage"; }
+                Storage { x: root.two ? root.half + 32px : 0px; y: root.two ? 56px : 112px + ends.setup-h; width: root.half; height: ends.store-h; }
+            }
+        }
+    }
+}

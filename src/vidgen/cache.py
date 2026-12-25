@@ -22,7 +22,7 @@ KINDS = ("clips", "voices", "search")
 def key(*parts) -> str:
     """A file name for ``parts``: the same parts always give the same name."""
     text = json.dumps([str(p) for p in parts], ensure_ascii=False)
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()[:24]
 
 
 class Cache:

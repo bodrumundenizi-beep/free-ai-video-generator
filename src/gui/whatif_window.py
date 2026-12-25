@@ -18,19 +18,59 @@ import traceback
 from gui.base import *  # noqa: F401,F403  (customtkinter, colours, Card, centre_on, writer...)
 from gui.base import asset_path, centre_on, default_output_dir
 from vidgen import voices
+from gui.place_picker import PlacePicker
 from gui.texture_picker import TexturePicker
 from vidgen import explainer
-from vidgen.explainer import SETS, SIZE as TALL_SIZE, WIDE as WIDE_SIZE, ExplainerError, textures, whatif
+from vidgen.explainer import SIZE as TALL_SIZE, WIDE as WIDE_SIZE, ExplainerError, board, known_set, textures, whatif
 from vidgen.promo import browser, sound
 
 AUTO = "Choose for me"
-SHORT, LONG = "Short", "Long (~5 min)"
+ANYONE = "Surprise me"   # a person picked from the question (explainer.presenter_for)
+PERSONS = {ANYONE: "", "Casual man": "male_adult_01", "Man in a suit": "business_male_01",
+           "Casual woman": "female_adult_01", "Woman in a suit": "business_female_01",
+           "Man in a denim jacket": "male_adult_12", "Older man": "male_adult_03", "Man in a tracksuit": "male_adult_10",
+           "Woman in a T-shirt": "female_adult_08", "Woman in a pink jacket": "female_adult_05",
+           "Woman in a headscarf": "female_adult_06", "Doctor": "medical_female_02", "Police officer": "police_male_03",
+           "Builder": "construction_male_08", "Chef": "chef_female_01"}
+SHORT, LONG, EXPLAIN = "Short", "Long (~5 min)", "Explain a topic"
 TALL, WIDE_SHAPE = "Tall 9:16", "Wide 16:9"
 
 
 def default_shape(story) -> str:
     """Long videos are for normal YouTube (wide), short ones for Shorts (tall); the user can change it."""
     return WIDE_SHAPE if isinstance(story, whatif.LongStory) else TALL
+
+
+def thin_note(story, explain: bool = False) -> str:
+    """The amber line under the facts when Wikipedia had little; it never stops the video."""
+    if not whatif.thin(story):
+        return ""
+    n = len(story.pages)
+    return (f"Wikipedia had little on this idea ({n} page{'s' * (n != 1)}). "
+            + ("Try saying it differently." if explain else "Try Long, or say it differently."))   # an explainer has no Long
+
+
+def writer_line(story) -> tuple[str, bool]:
+    """The writer that wrote the story, and whether to show it in amber (add-on not used)."""
+    info = story.writer
+    if not info:
+        return "", False
+    addon = info.get("addon")
+    if addon is True:
+        return f"Writer: {info.get('model')} + what-if add-on", False
+    if addon in ("not downloaded", "failed to load"):
+        return f"Basic writer: the what-if add-on {addon} (re-download in Settings?)", True
+    return f"Writer: {info.get('model')}", False
+
+
+def log_line(story) -> str:
+    """For the Log when the video is made: writer, pages and counts, not the idea's text."""
+    parts = story.parts if isinstance(story, whatif.LongStory) else [story]
+    steps = sum(len(p.chain) for p in parts)
+    return (f"What-if: {writer_line(story)[0] or 'writer unknown'}; pages: {', '.join(story.pages) or 'none'}; "
+            f"{sum(len(p.facts) for p in parts)} facts, {steps} steps, {whatif.honest_steps(story)} honest")
+
+
 EXAMPLES = ("What if you dived too deep?", "What if a driver ran a red light?",
             "What if you mixed bleach and ammonia?", "What if your heart beat twice as fast?",
             "What if an asteroid hit the Earth?", "What if you got lost in the desert?")
@@ -98,7 +138,9 @@ class WhatIfDialog(ctk.CTkToplevel):
                              command=command)
 
     def _ask_card(self, parent):
-        _card, body = self._card(parent, "1. Your what-if")
+        _card, body = self._card(parent, "1. Your what-if", "Or pick Explain a topic below and type anything to teach "
+                                                            "(\"Why does 0.999... equal 1?\", \"hello in Spanish\"): "
+                                                            "it is explained step by step on a whiteboard.")
         self.question = ctk.CTkEntry(body, height=36, corner_radius=4, font=self.app.font_body,
                                      fg_color=FIELD_BG, border_color=FIELD_BORDER, text_color=TEXT,
                                      placeholder_text="What if you got stuck in an elevator?")
@@ -116,15 +158,14 @@ class WhatIfDialog(ctk.CTkToplevel):
         row.pack(fill="x", pady=(4, 0))
         ctk.CTkLabel(row, text="Place", font=self.app.font_body, text_color=TEXT_MUTED).pack(side="left", padx=(0, 8))
         self.var_place = ctk.StringVar(value=AUTO)
-        ctk.CTkOptionMenu(row, values=[AUTO, *map(place_name, SETS)], variable=self.var_place, width=170,
-                          height=30, corner_radius=4, font=self.app.font_body, fg_color=FIELD_BG,
-                          button_color=FIELD_BG, button_hover_color=CARD_HOVER, text_color=TEXT,
-                          dropdown_fg_color=CARD_BG, dropdown_text_color=TEXT,
-                          dropdown_hover_color=CARD_HOVER, dropdown_font=self.app.font_body,
-                          dynamic_resizing=False).pack(side="left")
+        ctk.CTkButton(row, textvariable=self.var_place, width=170, height=30, corner_radius=4, font=self.app.font_body,
+                      fg_color=FIELD_BG, hover_color=CARD_HOVER, text_color=TEXT, anchor="w", border_width=1,
+                      border_color=FIELD_BORDER, command=self.pick_place).pack(side="left")
         self.var_length = ctk.StringVar(value=SHORT)
-        ctk.CTkSegmentedButton(row, values=[SHORT, LONG], variable=self.var_length, font=self.app.font_body,
-                               selected_color=ACCENT, selected_hover_color=ACCENT_HOVER).pack(side="left", padx=(12, 0))
+        kind = ctk.CTkFrame(body, fg_color="transparent")   # its own row: three choices don't fit beside the buttons
+        kind.pack(fill="x", pady=(4, 0), before=row)
+        ctk.CTkSegmentedButton(kind, values=[SHORT, LONG, EXPLAIN], variable=self.var_length, font=self.app.font_body,
+                               selected_color=ACCENT, selected_hover_color=ACCENT_HOVER).pack(side="left")
         self.write_button = self._button(row, "Write the story", self.write, accent=True, width=170)
         self.write_button.pack(side="right")
         self.write_status = ctk.CTkLabel(body, text="", font=self.app.font_tiny, text_color=TEXT_DIM,
@@ -141,6 +182,12 @@ class WhatIfDialog(ctk.CTkToplevel):
         self.sources = ctk.CTkLabel(body, text="", font=self.app.font_tiny, text_color=TEXT_DIM,
                                     anchor="w", justify="left", wraplength=660)
         self.sources.pack(fill="x", pady=(8, 0))
+        self.thin_note = ctk.CTkLabel(body, text="", font=self.app.font_tiny, text_color=WARN_COLOR,
+                                      anchor="w", justify="left", wraplength=660)
+        self.thin_note.pack(fill="x")
+        self.writer_note = ctk.CTkLabel(body, text="", font=self.app.font_tiny, text_color=TEXT_DIM,
+                                        anchor="w", justify="left", wraplength=660)
+        self.writer_note.pack(fill="x")
 
     def _make_card(self, parent):
         self.make_frame, body = self._card(parent, "3. Make the video")
@@ -167,6 +214,18 @@ class WhatIfDialog(ctk.CTkToplevel):
         self.look_label.pack(side="left")
         self._button(look_row, "Change textures...", self.pick_textures, width=160).pack(side="right")
         self.looks: dict = {}
+        person_row = ctk.CTkFrame(body, fg_color="transparent")
+        person_row.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(person_row, text="Person", font=self.app.font_body, text_color=TEXT_MUTED).pack(side="left", padx=(0, 8))
+        self.var_person = ctk.StringVar(value=ANYONE)
+        ctk.CTkOptionMenu(person_row, values=list(PERSONS), variable=self.var_person, width=170,
+                          height=30, corner_radius=4, font=self.app.font_body, fg_color=FIELD_BG,
+                          button_color=FIELD_BG, button_hover_color=CARD_HOVER, text_color=TEXT,
+                          dropdown_fg_color=CARD_BG, dropdown_text_color=TEXT,
+                          dropdown_hover_color=CARD_HOVER, dropdown_font=self.app.font_body,
+                          dynamic_resizing=False).pack(side="left")
+        ctk.CTkLabel(person_row, text="Nobody is shown in space, inside the body or under the sea.",
+                     font=self.app.font_tiny, text_color=TEXT_DIM).pack(side="left", padx=(10, 0))
         self.var_short_honest = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(body, text="Say \"the facts don't say\" lines short (they can come up a lot)",
                         variable=self.var_short_honest, font=self.app.font_body, text_color=TEXT_MUTED,
@@ -179,6 +238,9 @@ class WhatIfDialog(ctk.CTkToplevel):
         self.status.pack(fill="x", pady=(6, 0))
         self.done_row = ctk.CTkFrame(body, fg_color="transparent")
         self._button(self.done_row, "Show in folder", self.open_folder, width=140).pack(side="left")
+
+    def pick_place(self):
+        PlacePicker(self, self.app, lambda name: self.var_place.set(place_name(name) if name else AUTO))
 
     def pick_textures(self):
         if self.story is None:
@@ -212,6 +274,7 @@ class WhatIfDialog(ctk.CTkToplevel):
         place = self.var_place.get()
         chosen = place.lower() if place != AUTO else None
         gpu, stop, long = bool(self.app.var_writer_gpu.get()), self.stop, self.var_length.get() == LONG
+        teach = self.var_length.get() == EXPLAIN
         stop.clear()
         self._set_busy(True)
         self.write_status.configure(text="Looking up the facts and working out what would happen"
@@ -225,6 +288,7 @@ class WhatIfDialog(ctk.CTkToplevel):
             try:
                 with writer.Session(stop.is_set, gpu=gpu) as session:
                     story = (whatif.write_long(question, session, chosen, status=say) if long
+                             else whatif.explain(question, session, chosen) if teach
                              else whatif.write(question, session, chosen))
                 whatif.check(story, stop.is_set, say)
                 self.events.put(("written", story))
@@ -265,7 +329,11 @@ class WhatIfDialog(ctk.CTkToplevel):
                 ctk.CTkLabel(self.steps_box, text=part.title, font=self.app.font_bold, text_color=TEXT,
                              anchor="w").pack(fill="x", pady=(10, 2))
             self._steps(part)
-        self.sources.configure(text="Facts from Wikipedia (CC BY-SA 4.0): " + ", ".join(story.pages) if story.pages else "")
+        self.sources.configure(text=("Facts from Wikipedia and Wiktionary (CC BY-SA 4.0): " if "Wiktionary" in story.pages else
+                                     "Facts from Wikipedia (CC BY-SA 4.0): ") + ", ".join(story.pages) if story.pages else "")
+        self.thin_note.configure(text=thin_note(story))
+        line, amber = writer_line(story)
+        self.writer_note.configure(text=line, text_color=WARN_COLOR if amber else TEXT_DIM)
         self.story_frame.pack(fill="x", padx=6, pady=(0, 10))
         self.make_frame.pack(fill="x", padx=6, pady=(0, 10))
 
@@ -283,6 +351,12 @@ class WhatIfDialog(ctk.CTkToplevel):
             ctk.CTkLabel(line, text=step["text"] + note, font=self.app.font_body,
                          text_color=WARN_COLOR if doubt else TEXT if backed else TEXT_DIM,
                          anchor="w", justify="left", wraplength=600).pack(side="left", fill="x")
+            if step.get("board"):   # an explainer's line for the whiteboard; a wrong sum isn't written (board.checked)
+                written = board.checked(step["board"])
+                ctk.CTkLabel(self.steps_box, text=f"Board: {written}" if written else
+                             f"Board: {step['board']}   (not written: {board.why_not(step['board'])})",
+                             font=self.app.font_body, text_color=TEXT_MUTED if written else WARN_COLOR,
+                             anchor="w", justify="left", wraplength=620).pack(fill="x", padx=(24, 0))
             if backed:   # the facts behind it, on hover-free text: the user can check them
                 facts = "  ".join(f"[{i}] {story.facts[i - 1]}" for i in step["because"] if i <= len(story.facts))
                 ctk.CTkLabel(self.steps_box, text=facts, font=self.app.font_tiny, text_color=TEXT_DIM,
@@ -296,7 +370,7 @@ class WhatIfDialog(ctk.CTkToplevel):
             self.status.configure(text=BROWSERS_HINT, text_color=ERR_COLOR)
             return
         place = self.var_place.get()
-        if place != AUTO and place.lower() in SETS:
+        if place != AUTO and known_set(place.lower()):
             self.story.set = place.lower()
         story, stop = self.story, self.stop
         out = self._out_path(story.question.rstrip("?") + (" (long)" if isinstance(story, whatif.LongStory) else ""))
@@ -308,6 +382,7 @@ class WhatIfDialog(ctk.CTkToplevel):
         short_honest, looks = bool(self.var_short_honest.get()), self.looks
         drawing = DRAWING_3D.get(self.app.var_drawing_3d.get(), "auto")
         voice = voices.persona(self.app.var_voice.get()).id
+        presenter = PERSONS.get(self.var_person.get(), "")
         stop.clear()
         self._set_busy(True)
         self.done_row.pack_forget()
@@ -323,7 +398,7 @@ class WhatIfDialog(ctk.CTkToplevel):
             try:
                 whatif.make_video(story, out, voice_choice=voice, music=music, sfx_folder=effects,
                                   should_stop=stop.is_set, progress=progress, size=size, short_honest=short_honest,
-                                  looks=looks, drawing=drawing)
+                                  looks=looks, drawing=drawing, presenter=presenter)
                 self.events.put(("made", out))
             except (writer.Stopped, browser.Stopped):
                 self.events.put(("failed", "Stopped."))
@@ -381,6 +456,9 @@ class WhatIfDialog(ctk.CTkToplevel):
                     self.status.configure(text=f"Saved: {payload}{drawn}", text_color=OK_COLOR)
                     self.done_row.pack(fill="x", pady=(8, 0))
                     self.app.append_log(f"🎬 3D what-if video saved: {payload}{drawn}")
+                    if self.story is not None:
+                        self.app.append_log(log_line(self.story))
+                    self._credits_warning(payload)
                 elif kind == "failed":
                     self._set_busy(False)
                     self.progress.set(0)
@@ -389,6 +467,23 @@ class WhatIfDialog(ctk.CTkToplevel):
             pass
         if self.winfo_exists():
             self.after(120, self._poll)
+
+    def _credits_warning(self, video):
+        """A video with parts that must be credited (CC BY cars, CC BY-SA photos): say so, and copy the lines."""
+        path = os.path.splitext(video)[0] + ".credits.txt"
+        if not os.path.isfile(path):
+            return
+        with open(path, encoding="utf-8") as fh:
+            lines = [ln for ln in fh.read().splitlines()[1:] if ln.strip()]
+
+        def copy():
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(lines))
+        Dialog(self.app, "Credits needed",
+               "This video uses parts whose makers must be credited. Paste these lines into the video's "
+               "description when you upload it (they are also saved next to the video). Giving these credits is your "
+               "responsibility.\n\n" + "\n".join(lines),
+               ok=False, confirm=copy, confirm_text="Copy credits", cancel_text="Close")
 
     def open_folder(self):
         if self.result:

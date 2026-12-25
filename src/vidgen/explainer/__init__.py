@@ -19,11 +19,14 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .. import mastering, voice
+from .. import footage
+from . import board, places
 from ..promo import browser
 from ..promo import sound as promo_sound
 
@@ -39,6 +42,8 @@ SETS = ["home", "elevator", "street", "outdoors", "space", "lab", "inside body",
         "airplane", "arctic", "desert", "castle", "hospital"]
 ACTIONS = ["stand", "look up", "look down", "look around", "jolt", "breathe", "press", "point",
            "walk", "shrug", "cheer", "cover"]
+# Places where nobody can be: no person is shown there (kit/sets.js NOBODY).
+NOBODY = ["space", "inside body", "underwater"]
 MOODS = ["calm", "worried", "happy", "scared"]
 MOVES = ["wide", "push in", "pull back", "medium", "close", "orbit", "low", "high", "crane up"]
 EFFECTS = ["shake", "flicker", "alarm", "particles"]
@@ -142,10 +147,27 @@ _SAYS = {
 }
 # Weather (B4), the same words in every set that has it.
 _WEATHER = {"rain": ["rain", "storm", "downpour", "shower"], "snow": ["snow", "blizzard"],
-            "lightning": ["lightning", "thunder", "storm"], "flood": ["flood", "rising water", "water rise", "inundat"],
+            "lightning": ["lightning", "thunder", "storm"], "flood": ["flood", "tsunami", "rising water", "water rise", "inundat"],
             "lava": ["lava", "magma", "volcan", "erupt"]}
 for _set, _ms in MOMENTS.items():
     _SAYS[_set].update({m: _WEATHER[m] for m in _ms if m in _WEATHER})
+
+# The real street (5.8): the hand-made one's words, and a crash of its own.
+_SAYS["busy street"] = {**_WEATHER, **{m: _SAYS["street"][m] for m in ("night", "traffic", "crowd")},
+                        "car brakes": ["brake", "slam", "skid", "swerve"], "car crash": ["crash", "collide", "collision", "accident"]}
+
+# The real classroom (5.8): the hand-made one's words for what it can show.
+_SAYS["lecture room"] = {m: _SAYS["classroom"][m] for m in ("bell", "paper plane")}
+
+# The moments every photo place of a kind shares (places.shared): the hand-made places' words.
+_SHARED = {"sunset": _SAYS["outdoors"]["sunset"], "night": _SAYS["outdoors"]["night"],
+           # only words that mean a power cut: an explainer's "scattering of light" must not leave the room dark
+           "lights out": ["lights go", "lights went", "lights out", "lights die", "light goes out", "blackout", "outage",
+                          "power goes", "power went", "power out", "power cut", "power fail", "power is gone", "no power",
+                          "without power", "no electric", "without electric", "goes dark", "went dark", "pitch dark", "pitch black"],
+           "smoke alarm": _SAYS["home"]["smoke alarm"],
+           "crowd": _SAYS["street"]["crowd"],
+           "earthquake": ["earthquake", "quake", "tremor", "seismic", "ground shak", "ground shook", "shaking ground"]}
 
 # The story can't undo itself: a moment that contradicts an earlier one is dropped...
 _AFTER_NOT = {("home", "tv"): "lights out",              # no news on a dead TV
@@ -154,13 +176,33 @@ _AFTER_NOT = {("home", "tv"): "lights out",              # no news on a dead TV
 # ...and one that needs an earlier one (or one in the same scene) waits for it.
 _NEEDS = {("home", "smoke alarm"): "fire", ("inside body", "defenders"): "germs",
           ("classroom", "hands up"): "students"}
+_AFTER_NOT_SHARED = {"sunset": "night"}   # the same rule in every photo place
+
+
+def known_set(name: str) -> bool:
+    """One of the hand-made places, or a photo place (places.json)."""
+    return name in SETS or name in places.library()
+
+
+def nobody_in(name: str) -> bool:
+    return name in NOBODY or bool(places.library().get(name, {}).get("nobody"))
+
+
+def moments_of(name: str) -> list[str]:
+    """What a place can show happening: a photo place has its own moments, the ones its kind shares
+    (places.shared), then weather if it's outdoors; the order decides which 2 a scene keeps."""
+    if name in MOMENTS:
+        return MOMENTS[name]
+    own = places.library().get(name, {}).get("moments", [])
+    return [m for m in own if m not in _WEATHER] + places.shared(name) + [m for m in own if m in _WEATHER]
 
 
 def says(set_name: str, moment: str, line: str) -> bool:
     """Does the line talk about this moment? Word starts: 'explo' matches 'explodes'; a word
     ending in a space must end there ('safe ' is not 'safety')."""
     text = " " + re.sub(r"[^a-z]+", " ", line.lower()) + " "
-    return any(" " + w in text for w in _SAYS.get(set_name, {}).get(moment, []))
+    words = _SAYS[set_name] if set_name in SETS else {**_WEATHER, **_SHARED, **_SAYS.get(set_name, {})}
+    return any(" " + w in text for w in words.get(moment, []))
 
 
 def story_moments(scenes: list[tuple[str, str, list[str]]]) -> list[list[str]]:
@@ -168,7 +210,8 @@ def story_moments(scenes: list[tuple[str, str, list[str]]]) -> list[list[str]]:
     none that contradict an earlier moment, none whose cause hasn't happened yet; at most 2."""
     seen, out = set(), []
     for set_name, line, ms in scenes:
-        keep = [m for m in ms if says(set_name, m, line) and (set_name, _AFTER_NOT.get((set_name, m))) not in seen]
+        keep = [m for m in ms if says(set_name, m, line)
+                and (set_name, _AFTER_NOT.get((set_name, m), _AFTER_NOT_SHARED.get(m))) not in seen]
         keep = [m for m in keep if _NEEDS.get((set_name, m)) in (None, *(k for n, k in seen if n == set_name), *keep)][:2]
         seen.update((set_name, m) for m in keep)
         out.append(keep)
@@ -204,15 +247,15 @@ def plan_from_chain(set_name: str, question: str, chain: list[dict]) -> Plan:
     would contradict the story. Danger words make the person worried. A step with no fact behind
     it ("the facts don't say...") shows nothing happening: the person shrugs. Other steps get an
     action from their words (``doing``)."""
-    scenes = [Scene(line=question, moments=[m for m in MOMENTS.get(set_name, []) if says(set_name, m, question)])]
+    scenes = [Scene(line=question, moments=[m for m in moments_of(set_name) if says(set_name, m, question)])]
     for i, step in enumerate(chain):
         line = str(step.get("text") or "")
         if not step.get("because"):
             scenes.append(Scene(line=line, action="shrug"))
         else:
-            scenes.append(Scene(line=line, moments=[m for m in MOMENTS.get(set_name, []) if says(set_name, m, line)],
+            scenes.append(Scene(line=line, moments=[m for m in moments_of(set_name) if says(set_name, m, line)],
                                 mood="worried" if _SCARY.search(line) else "calm",
-                                action=doing(line, scenes[-1].action, i)))
+                                action=doing(line, scenes[-1].action, i), board=board.checked(step.get("board", ""))))
     return Plan(set_name, scenes)
 
 
@@ -236,7 +279,8 @@ LEAD, TAIL = 0.35, 0.45
 _EXTRA = {"walk": 1.2, "jolt": 0.4}
 # Sound effects: (file, when as a fraction of the scene, level).
 _SFX = {"jolt": ("impactSoft_medium_001.ogg", 0.0, 1.4), "press": ("click_003.ogg", 0.3, 1.2),
-        "alarm": ("impactBell_heavy_000.ogg", 0.15, 0.8)}
+        "alarm": ("impactBell_heavy_000.ogg", 0.15, 0.8), "smoke alarm": ("impactBell_heavy_000.ogg", 0.15, 0.8),
+        "bell": ("impactBell_heavy_000.ogg", 0.1, 1.0), "lights out": ("click_003.ogg", 0.34, 1.4)}
 
 
 class ExplainerError(Exception):
@@ -254,6 +298,7 @@ class Scene:
     effects: list[str] = field(default_factory=list)
     set: str = ""
     moments: list[str] = field(default_factory=list)   # from MOMENTS[set]; at most 2 per scene
+    board: str = ""   # an explainer's line for the whiteboard (board.checked), written where the place has one
 
 
 @dataclass
@@ -272,7 +317,8 @@ def normalise(plan: Plan) -> Plan:
     """The plan with every name the kit knows: unknown sets, actions, moods, cameras and
     effects become safe ones, empty lines go, labels are cut to 4 words, and missing camera
     moves are chosen so neighbouring scenes don't repeat."""
-    base = _pick(plan.set, SETS, "outdoors")
+    sets = [*SETS, *places.library()]
+    base = _pick(plan.set, sets, "outdoors")
     scenes = [s for s in plan.scenes if str(s.line or "").strip()]
     if not scenes:
         raise ExplainerError("The plan has no lines to say.")
@@ -287,18 +333,23 @@ def normalise(plan: Plan) -> Plan:
         camera = _pick(s.camera, MOVES, default)
         if out and camera == out[-1].camera and camera != "wide":
             camera = default if default != camera else "medium"
-        set_name = _pick(s.set, SETS, base) if s.set else base
-        known = MOMENTS.get(set_name, [])
+        set_name = _pick(s.set, sets, base) if s.set else base
+        known = moments_of(set_name)
         moments = [m for m in dict.fromkeys(_pick(m, known, "") for m in s.moments or []) if m]
         label = " ".join(str(s.label or "").split()[:4])
         out.append(Scene(line=" ".join(str(s.line).split()), action=action,
                          mood=_pick(s.mood, MOODS, "calm"), camera=camera, label=label,
                          warn=bool(s.warn) and bool(label), effects=list(dict.fromkeys(effects)),
-                         set=set_name, moments=moments))
+                         set=set_name, moments=moments, board=str(s.board or "")))
     for s, kept in zip(out, story_moments([(s.set, s.line, s.moments) for s in out])):
         s.moments = kept
         if "walk out" in kept:
             s.action = "walk"   # and the scene gets a walk's extra time
+        if "earthquake" in kept:
+            s.action = "jolt"   # the ground jumps under the person: they stumble, the camera shakes
+            s.effects = list(dict.fromkeys([*s.effects, "shake"]))
+        if s.board and "board" in places.shared(s.set):   # the camera turns to the board as it is written
+            s.moments = ["board", *s.moments][:2]
     return Plan(base, out)
 
 
@@ -336,7 +387,7 @@ def page_data(plan: Plan, spans, words_per_line, total: float, quality: int = 10
             "planet": "mars" if mars else "earth",
             "scenes": [{"start": a, "end": b, "set": s.set, "action": s.action, "mood": s.mood,
                         "camera": s.camera, "label": s.label, "warn": s.warn, "effects": s.effects,
-                        "moments": s.moments}
+                        "moments": s.moments, "board": s.board}
                        for s, (a, b) in zip(plan.scenes, spans)]}
 
 
@@ -344,7 +395,7 @@ def build_page(data: dict, folder: str) -> str:
     """Write the page into ``folder``; it loads three.js and the kit from the app's own files."""
     with open(os.path.join(HERE, "page.html"), encoding="utf-8") as fh:
         html = fh.read()
-    html = (html.replace("EXPLAINER_DATA", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    html = (html.replace("EXPLAINER_DATA", json.dumps(data, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--"))
                 .replace("KIT_URL", pathlib.Path(HERE).as_uri()))
     page = os.path.join(folder, "explainer.html")
     with open(page, "w", encoding="utf-8") as fh:
@@ -356,6 +407,56 @@ def build_page(data: dict, folder: str) -> str:
 # graphics or software drawing; "strong" = the strong chip, full detail; "light" = the power-saving chip, light.
 DRAWING = ("auto", "strong", "light")
 last_drawn = ""   # what drew the last video, for the window: "NVIDIA GeForce RTX 4060" or "... (light)"
+
+
+# The realistic presenters (people/*.glb, Microsoft Rocketbox, MIT) and whose motions each uses.
+PEOPLE = {"male_adult_01": "m", "business_male_01": "m", "female_adult_01": "f", "business_female_01": "f",
+          "male_adult_12": "m", "male_adult_03": "m", "male_adult_10": "m",
+          "female_adult_08": "f", "female_adult_05": "f", "female_adult_06": "f",
+          "female_child_01": "f", "female_child_02": "f", "male_child_01": "m", "male_child_02": "m",
+          "medical_female_02": "f", "medical_male_03": "m", "police_male_03": "m", "construction_male_08": "m", "chef_female_01": "f"}
+EVERYDAY = list(PEOPLE)[:10]   # who may present any idea
+# An idea about someone's work gets that person (word starts, like says()).
+JOBS = {"medical_female_02": ["doctor", "surgeon", "surgery", "hospital", "medicine ", "nurse"],
+        "police_male_03": ["police", "cops ", "crime", "criminal", "prison", "robber"],
+        "construction_male_08": ["skyscraper", "bridge", "construction", "builder", "building", "tunnel"],
+        "chef_female_01": ["chef", "cook", "kitchen", "restaurant", "recipe"]}
+# Who else is in a place: passers-by, pupils, passengers, the doctor who comes in.
+CROWDS = {"street": [*EVERYDAY, "police_male_03", "construction_male_08"],
+          "classroom": ["female_child_01", "female_child_02", "male_child_01", "male_child_02"],
+          "airplane": EVERYDAY, "hospital": ["medical_female_02", "medical_male_03"]}
+
+
+def presenter_for(question: str) -> str:
+    """A video's person when the user didn't choose one: a different idea, maybe a different person, but the
+    same idea always gets the same one, so making a video again doesn't swap them."""
+    text = " " + re.sub(r"[^a-z]+", " ", question.lower()) + " "
+    for name, words in JOBS.items():
+        if any(" " + w in text for w in words):
+            return name
+    return EVERYDAY[zlib.crc32(" ".join(question.lower().split()).encode()) % len(EVERYDAY)]
+
+
+def crowd_files(names, presenter: str, photo_places: dict | None = None) -> dict:
+    """The files of the realistic people around the presenter (never the presenter's own double), per place."""
+    crowds = dict(CROWDS)
+    for p, spec in (photo_places or {}).items():   # only where people walk or stand, and no more files than people
+        n = sum(len(spec.get(k) or []) for k in ("walkers", "standers", "sitters", "passers"))
+        n += 6 if "crowd" in spec.get("shared", []) else 0   # the shared crowd (kit/places.js common)
+        crowds[p] = [w for w in spec.get("crowd") or EVERYDAY if w != presenter][:n]
+    found = {p: [f for n in crowds.get(p, []) if n != presenter and (f := person_files(n))] for p in names}
+    return {p: files for p, files in found.items() if files}
+
+
+def person_files(name: str) -> dict | None:
+    """A presenter's body and motion files for the page; None (= the drawn person) if unknown or not there."""
+    if name not in PEOPLE:
+        return None
+    files = {"body": os.path.join(HERE, "people", f"{name}.glb"),
+             "motions": os.path.join(HERE, "people", f"motions_{PEOPLE[name]}.glb")}
+    if not all(os.path.exists(f) for f in files.values()):
+        return None
+    return {key: pathlib.Path(f).as_uri() for key, f in files.items()}
 
 
 def check_page(page: str, gpu: bool = False, browser_path: str | None = None, size: tuple[int, int] = SIZE,
@@ -378,7 +479,7 @@ def check_page(page: str, gpu: bool = False, browser_path: str | None = None, si
 def _sound_events(plan: Plan, spans) -> list[tuple[str, float, float]]:
     found = []
     for s, (a, b) in zip(plan.scenes, spans):
-        for key in ([s.action] + s.effects):
+        for key in dict.fromkeys([s.action] + s.effects + s.moments):
             if key in _SFX:
                 name, at, level = _SFX[key]
                 found.append((name, a + (b - a) * at, level))
@@ -429,11 +530,12 @@ def mix_sound(voices: list[tuple[str, float]], total: float, out_wav: str, music
 def make(plan: Plan, out_path: str, voice_choice=None, music: str | None = None,
          sfx_folder: str | None = None, should_stop=None, progress=None, gpu: bool = False,
          quality: int = 1024, browser_path: str | None = None, log=lambda message: None,
-         size: tuple[int, int] = SIZE, looks: dict | None = None, drawing: str = "auto") -> Plan:
+         size: tuple[int, int] = SIZE, looks: dict | None = None, drawing: str = "auto", presenter: str = "") -> Plan:
     """Voice every line, time the scenes to it, draw the 3D page into a video and lay the sound
     under it. Returns the plan as it was drawn (after normalise). Raises ExplainerError.
     ``looks``: the user's texture picks {place: {material: texture id}}; places without picks
-    get their Auto look (textures.AUTO), and anything that can't be downloaded stays code-drawn."""
+    get their Auto look (textures.AUTO), and anything that can't be downloaded stays code-drawn.
+    ``presenter``: one of PEOPLE, or "" for the drawn person."""
     from . import textures   # noqa: PLC0415 - kept out of the package's import time
     plan = normalise(plan)
     folder = tempfile.mkdtemp(prefix="aivs-explainer-")
@@ -446,12 +548,22 @@ def make(plan: Plan, out_path: str, voice_choice=None, music: str | None = None,
                 s.line, os.path.join(folder, f"line{i}.wav"), log, voice_choice, online=False)
             seconds = len(promo_sound._stereo(path)) / promo_sound.RATE
             voiced.append((path, seconds, [tuple(w) for w in words]))
+        # the photo places, downloaded if needed; one that can't be had becomes the closest hand-made one
+        photo_places = places.prepare(dict.fromkeys(s.set for s in plan.scenes), log=log)
+        for s in plan.scenes:
+            if s.set not in SETS and s.set not in photo_places:
+                s.set = places.library()[s.set]["nearest"]
+                s.moments = [m for m in s.moments if m in MOMENTS[s.set]]
         spans, total = timeline([v[1] for v in voiced], [s.action for s in plan.scenes])
         data = page_data(plan, spans, [v[2] for v in voiced], total, quality, size)
         wanted = textures.look_for(dict.fromkeys(s.set for s in plan.scenes), looks)
         data["looks"] = textures.prepare(wanted, log=log) if wanted else {}
+        data["places"] = photo_places
         if drawing in ("strong", "light"):
             data["light"] = drawing == "light"   # Auto: the page decides from the graphics chip
+        if person := person_files(presenter):
+            data["person"] = person
+            data["crowds"] = crowd_files(dict.fromkeys(s.set for s in plan.scenes), presenter, photo_places)
         page = build_page(data, folder)
         check_page(page, gpu, browser_path, size, strong=drawing != "light")
         silent = os.path.join(folder, "picture.mp4")
@@ -459,6 +571,11 @@ def make(plan: Plan, out_path: str, voice_choice=None, music: str | None = None,
         wav = mix_sound([(v[0], a + LEAD) for v, (a, _b) in zip(voiced, spans)], total,
                         os.path.join(folder, "sound.wav"), music, _sound_events(plan, spans), sfx_folder)
         promo_sound.mux(silent, wav, out_path)
+        # CC-BY models must be credited with the video
+        credits = [p["credit"] for p in photo_places.values() if p.get("credit")]   # a photo that isn't CC0
+        credits += [f"3D model: {c['credit']}" for p in photo_places.values() for c in p.get("cars", []) if "BY" in c["credit"]]
+        if credits:
+            log(f"Credits saved to {os.path.basename(footage.write_credits(out_path, credits, set()))}: paste them in the video's description.")
         return plan
     finally:
         shutil.rmtree(folder, ignore_errors=True)

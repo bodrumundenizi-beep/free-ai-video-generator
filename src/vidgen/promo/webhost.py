@@ -74,6 +74,9 @@ def main(argv) -> None:
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
         f"--remote-debugging-port={port} --remote-allow-origins=http://127.0.0.1:{port} "
         "--allow-file-access-from-files --mute-audio")
+    from vidgen import igpu
+    if igpu.ON:   # the built-in graphics test version
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] += " " + " ".join(igpu.browser_args())
     import webview
 
     window = webview.create_window("AI Video Studio promo", "about:blank", width=1920,

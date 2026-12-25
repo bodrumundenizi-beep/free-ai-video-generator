@@ -32,7 +32,7 @@ from dataclasses import dataclass
 
 import requests
 
-from . import draft, pacing, voices, webfacts
+from . import draft, igpu, pacing, voices, webfacts
 from .footage import Stopped
 from .script import parse_script
 
@@ -141,6 +141,9 @@ WHATIF_LORA = Model(
     licence="Apache 2.0",
 )
 _whatif_failed = False
+# Add-on files the model would not start with, this app run: each is tried once, then the plain
+# model is used (else every what-if restarted the 2.5 GB model twice to try it again).
+_failed_loads: set[str] = set()
 # Word for word the system prompt the add-on was trained with: a different one weakens it.
 WHATIF_PROMPT = (
     "You explain a crazy 'what if' for a short video. Use ONLY the numbered Facts. Write 3 to 6 "
@@ -172,6 +175,36 @@ WHATIF_OUTLINE_PROMPT = (
     "people, a need, a danger, a cost). Nothing made up, no jokes, no two alike.")
 WHATIF_OUTLINE_SCHEMA = {"type": "object", "required": ["parts"], "properties": {"parts": {
     "type": "array", "minItems": 3, "maxItems": 12, "items": {"type": "string", "maxLength": 40}}}}
+
+# 5.8: where an idea happens, when its words name no place the app knows. One name from the app's own list.
+PLACE_PROMPT = (
+    "A short video acts out this 'what if'. Pick the one place from the list where it would be shown best: "
+    "where the thing in the idea really happens or is used.")
+
+# 5.8 explainers: any topic ("why 0.999... = 1", "hello in Spanish") taught step by step from numbered facts,
+# like a what-if but with a line for the board. The plain model: the what-if add-on was trained for what-ifs.
+EXPLAIN_PROMPT = (
+    "You are a teacher explaining a topic in a short video, step by step. Use ONLY the numbered Facts. "
+    "Write 4 to 7 steps, each building on the one before, from the simplest idea to the answer and why it is so. "
+    "Stay on the things the question names (what they mean, where they come from, how they work); leave out Facts "
+    "about other things, like events or people that only use them. Every step "
+    "lists the numbers of the Facts it is based on in \"because\". Each step also gives a short \"board\" line "
+    "to write on the whiteboard: a formula with numbers, a word and its meaning, a date or a key term, at most "
+    "40 characters, or \"\" when nothing fits. Never add anything the Facts don't support; if they support "
+    "nothing, give one step saying honestly that the facts don't say. Answer as JSON.")
+EXPLAIN_SCHEMA = {"type": "object", "required": ["steps"], "properties": {"steps": {
+    "type": "array", "minItems": 1, "maxItems": 8, "items": {
+        "type": "object", "required": ["text", "because", "board"], "properties": {
+            "text": {"type": "string"}, "because": {"type": "array", "items": {"type": "integer"}},
+            "board": {"type": "string", "maxLength": 80}}}}}}   # room to finish: board.checked drops lines over 48
+EXPLAIN_PAGES_PROMPT = (
+    "Someone wants this topic explained. Name the English Wikipedia articles that explain it best, the "
+    "topic's own article first, at most 4, with exact titles of articles that exist: the thing itself and the "
+    "science, idea or language behind it, never a phrase made from the question. If the topic is about what words mean or how "
+    "to say something in a language, also list those words in that language (at most 4), else no words.")
+EXPLAIN_PAGES_SCHEMA = {"type": "object", "required": ["pages", "words"], "properties": {
+    "pages": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 60}},
+    "words": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 30}}}}
 
 SERVER_EXE = "llama-server.exe"
 GPU_LAYERS = "99"  # more layers than the model has: all of it on the graphics card
@@ -1536,6 +1569,8 @@ def _launch(exe: str, model_file: str, port: int, gpu: bool = False, lora: str |
     """Start llama.cpp, reachable from this PC only, with no window of its own. ``lora`` is
     loaded switched off: each request says whether it is used (Session._ask)."""
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if igpu.ON:   # the built-in graphics test version
+        igpu.check_program(exe, "Smart writer") if gpu else igpu.note("Smart writer", "the processor")
     return subprocess.Popen(
         [exe, "-m", model_file, "--host", "127.0.0.1", "--port", str(port),
          "-c", str(CONTEXT), "-np", "1", "--no-webui",
@@ -1618,6 +1653,7 @@ class Session:
         self._url = ""
         self._lock = threading.Lock()
         self._lora = None   # the story add-on's path, once a picture story asked for it
+        self.writer_info: dict = {}   # after what_if(): which model and add-on wrote it
 
     def __enter__(self):
         return self
@@ -1653,6 +1689,7 @@ class Session:
             if self._proc.poll() is not None:
                 self._proc = None
                 if self._lora:   # a broken add-on must not stop the writer: without it
+                    _failed_loads.add(self._lora)
                     self._lora = None
                     return self.start()
                 if self.gpu:
@@ -1727,6 +1764,15 @@ class Session:
             return []
         return [p.strip() for p in pages if isinstance(p, str) and p.strip()][:4]
 
+    def place(self, question: str, names: list[str]) -> str:
+        """The place in ``names`` that suits a what-if best, "" when the answer can't be read. Temperature 0."""
+        schema = {"type": "object", "required": ["place"], "properties": {"place": {"type": "string", "enum": names}}}
+        content = self._ask(PLACE_PROMPT + "\nPlaces: " + ", ".join(names), [("user", question.strip())], schema, 40, 0.0)
+        try:
+            return str(json.loads(content)["place"])
+        except (ValueError, KeyError, TypeError):
+            return ""
+
     def whatif_outline(self, question: str, parts: int = 12) -> list[str]:
         """What a long what-if would affect, in story order: short names ("teacher workload").
         Plain model, temperature 0. Repeats and empty names are dropped."""
@@ -1748,7 +1794,8 @@ class Session:
         same chain, and the add-on was judged that way."""
         if not facts:
             raise WriterError("A what-if needs facts to work from.")
-        addon = whatif_lora(self.should_stop)
+        found = whatif_lora(self.should_stop)
+        addon = None if found in _failed_loads else found
         if addon and addon != self._lora:   # one add-on at a time: loaded when the model starts
             self.close()
             self._lora = addon
@@ -1757,7 +1804,42 @@ class Session:
         _check_fits(asked, 700)
         content = self._ask(WHATIF_PROMPT, [("user", asked)], WHATIF_SCHEMA, 700, 0.0,
                             lora=addon is not None and addon == self._lora)
+        self.writer_info = {
+            "model": current().name, "gpu": self.gpu,
+            # False: the model has no add-on (Qwen3 4B); "not downloaded" covers a failed fetch too
+            "addon": (True if addon and addon == self._lora else "failed to load" if found in _failed_loads
+                      else "not downloaded" if upgraded() else False)}
         return parse_whatif(content, len(facts))
+
+    def explain_pages(self, question: str) -> tuple[list[str], list[str]]:
+        """(up to 4 Wikipedia titles, up to 4 words to look up in Wiktionary) for an explainer. Plain model,
+        temperature 0. Only a hint: an answer that can't be read gives none."""
+        content = self._ask(EXPLAIN_PAGES_PROMPT, [("user", question.strip())], EXPLAIN_PAGES_SCHEMA, 240, 0.0)
+        try:
+            found = json.loads(content)
+        except ValueError:
+            return [], []
+        keep = lambda items: [p.strip() for p in items or [] if isinstance(p, str) and p.strip()][:4]  # noqa: E731
+        # it may answer with links or underscores: "https://en.wikipedia.org/wiki/World_War_I" is "World War I"
+        pages = [re.sub(r"^https?://\S*/wiki/|\s+[-–|]\s+Wikipedia$", "", p).replace("_", " ") for p in keep(found.get("pages"))]
+        return pages, list(dict.fromkeys(keep(found.get("words"))))
+
+    def explain(self, question: str, facts: list[str]) -> list[dict]:
+        """An explainer's steps from ``facts`` (numbered from 1): [{"text", "because", "board"}]. The plain
+        model (the what-if add-on switched off), temperature 0. The board lines aren't checked here
+        (explainer.board does that)."""
+        if not facts:
+            raise WriterError("An explainer needs facts to work from.")
+        asked = question.strip() + "\n\nFacts:\n" + "\n".join(f"[{i}] {f.strip()}" for i, f in enumerate(facts, 1))
+        _check_fits(asked, 900)
+        content = self._ask(EXPLAIN_PROMPT, [("user", asked)], EXPLAIN_SCHEMA, 900, 0.0)
+        self.writer_info = {"model": current().name, "gpu": self.gpu, "addon": False}
+        chain = parse_whatif(content, len(facts))
+        boards = [str(s.get("board") or "") for s in json.loads(content)["steps"]
+                  if isinstance(s, dict) and str(s.get("text") or "").strip()]
+        for step, board in zip(chain, boards):
+            step["board"] = " ".join(board.split())
+        return chain
 
     def _ask(self, system: str, turns: list[tuple[str, str]], schema: dict,
              max_tokens: int, temperature: float = 0.6, lora: bool = False) -> str:
@@ -2114,6 +2196,8 @@ class Session:
         ``real``: only what could happen in real life, else anything goes."""
         facts, source = "", "Smart writer (picture story)"
         lora = story_lora(self.should_stop)
+        if lora in _failed_loads:
+            lora = None
         # Loaded the next time the model starts; with no story add-on, another loaded add-on
         # (the what-if one) is taken out, so a story never runs through it.
         if lora != self._lora and (lora or self._lora):

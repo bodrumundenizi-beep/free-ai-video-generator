@@ -1,0 +1,501 @@
+// Colours and the small parts every page is made of
+export global Theme {
+    in-out property <bool> dark: true;
+    out property <color> sidebar: dark ? #101011 : #F0F0F0;
+    out property <color> main: dark ? #141415 : #F7F7F7;
+    out property <color> card: dark ? #1C1C1E : #FFFFFF;
+    out property <color> card-hover: dark ? #242427 : #F4F4F4;
+    out property <color> nav-selected: dark ? #222225 : #E4E4E4;
+    out property <color> nav-hover: dark ? #19191B : #EAEAEA;
+    out property <color> text: dark ? #FFFFFF : #1A1A1A;
+    out property <color> muted: dark ? #B4B4B4 : #5A5A5A;
+    out property <color> dim: dark ? #A3A3A3 : #6B6B6B;
+    out property <color> fill: #00644D;                       // the one main button: emerald, white text
+    out property <color> fill-hover: dark ? #0B7A5F : #00523F;
+    out property <color> ink: dark ? #3DDBB0 : #00644D;       // icons, links, the chosen page: mint / emerald
+    out property <color> divider: dark ? #2A2A2D : #E5E5E5;
+    out property <color> field: dark ? #222225 : #FDFDFD;
+    out property <color> field-border: dark ? #38383C : #D8D8D8;
+    out property <color> red: dark ? #D93A2B : #C42B1C;
+    out property <color> warn: dark ? #E8C95A : #8A5300;
+    out property <color> seg-track: dark ? #18181A : #F3F3F3;
+    out property <color> seg-pill: dark ? #323236 : #FFFFFF;
+    out property <color> seg-pill-border: dark ? #444449 : #E0E0E0;
+    out property <duration> fast: 160ms;
+    // Windows 10 has other names for these three (pack.rs sets them)
+    in-out property <string> icons: "Segoe Fluent Icons";
+    in-out property <string> title-font: "Segoe UI Variable Display";
+    in-out property <string> mono-font: "Cascadia Mono";
+}
+
+// the job of the tab in front, as its page shows it
+export global Job {
+    in property <string> state;      // "", "waiting", "running", "done", "written" (a story, not made yet), "failed"
+    in property <string> stage;
+    in property <float> share;
+    in property <bool> spinning;
+    in property <string> title;
+    in property <string> text;
+    in property <string> path;
+    in-out property <int> news;      // counts up when its card appears or ends, so the page can show it
+    in property <bool> asks;         // it waits for an answer
+    in property <bool> has-page;     // it made a video with a page of its own ("Your video is ready")
+    callback answer();
+    callback see();
+    callback report();
+}
+
+export component Glyph inherits Text {
+    font-family: Theme.icons;
+    font-size: 15px;
+    vertical-alignment: center;
+}
+
+export component MainButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: 32px;
+    width: label.preferred-width + 34px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.fill-hover : Theme.fill;
+    animate background { duration: Theme.fast; }
+    label := Text { text: root.text; color: #FFFFFF; font-size: 13px; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component QuietButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: 32px;
+    width: label.preferred-width + 30px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.card-hover : Theme.field;
+    border-width: 1px;
+    border-color: Theme.field-border;
+    label := Text { text: root.text; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component RoundButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    width: 42px; height: 42px; border-radius: 10px;
+    background: ta.has-hover && root.enabled ? Theme.card-hover : Theme.card;
+    opacity: root.enabled ? 1 : 0.4;
+    Glyph { text: root.glyph; font-size: 15px; color: Theme.text; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
+}
+
+// a choice of a few: the chosen one is a raised pill with a short ink line under it
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    callback picked(int);
+    height: 36px;
+    border-radius: 6px;
+    background: Theme.seg-track;
+    border-width: 1px;
+    border-color: Theme.field-border;
+    HorizontalLayout {
+        padding: 3px; spacing: 2px;
+        for o[i] in root.options: Rectangle {
+            width: max(80px, t.preferred-width + 30px);
+            border-radius: 4px;
+            background: i == root.selected ? Theme.seg-pill : (ta.has-hover ? Theme.nav-hover : transparent);
+            border-width: i == root.selected ? 1px : 0px;
+            border-color: Theme.seg-pill-border;
+            t := Text { text: o; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+            if i == root.selected: Rectangle { y: parent.height - 4px; width: 16px; height: 2px; border-radius: 1px; background: Theme.ink; }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+        }
+    }
+}
+
+// a picture in a rounded frame, filling it (cut, not squashed)
+export component Picture inherits Rectangle {
+    in property <image> source;
+    border-radius: 12px;
+    clip: true;
+    background: Theme.card;
+    Image { width: 100%; height: 100%; source: root.source; image-fit: cover; }
+}
+
+export component PageTitle inherits Text {
+    font-family: Theme.title-font;
+    font-size: 28px;
+    font-weight: 700;
+    color: Theme.text;
+}
+
+// a mint icon and word that does something: "Hear it", "Copy", "Change it"
+export component LinkButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    in property <bool> bold;
+    in property <bool> enabled: true;
+    in property <color> ink: Theme.ink;
+    callback clicked;
+    height: 28px;
+    width: row.preferred-width;
+    opacity: !root.enabled ? 0.4 : ta.has-hover ? 0.75 : 1;
+    animate opacity { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        spacing: 8px;
+        if root.glyph != "": Glyph { text: root.glyph; font-size: 13px; color: root.ink; }
+        Text { text: root.text; font-size: 13px; font-weight: root.bold ? 700 : 400; color: root.ink; vertical-alignment: center; }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
+}
+
+// what the job in a tab is doing: making it (bar, Stop), made (Show in folder), or why it failed
+export component JobCard inherits VerticalLayout {
+    in property <string> job-state: Job.state;
+    in property <string> job-stage: Job.stage;
+    in property <float> job-share: Job.share;
+    in property <bool> job-spinning: Job.spinning;
+    in property <string> job-title: Job.title;
+    in property <string> job-text: Job.text;
+    in property <string> job-path: Job.path;
+    in property <bool> board-link;
+    callback stop();
+    callback show-in-folder();
+    callback open-board();
+        // what the job in this tab is doing
+        if root.job-state == "running" || root.job-state == "waiting": Rectangle {
+            border-radius: 12px; background: Theme.card;
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: Job.asks ? "It has a question for you" : root.job-stage; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    if Job.asks: MainButton { text: "Answer"; clicked => { Job.answer(); } }
+                    Text { text: root.job-state == "waiting" || root.job-spinning || Job.asks ? "" : round(root.job-share * 100) + "%"; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+                    QuietButton { text: "Stop"; clicked => { root.stop(); } }
+                }
+                Rectangle {
+                    height: 6px; border-radius: 3px; background: Theme.divider;
+                    clip: true;
+                    if !root.job-spinning: Rectangle { x: 0; width: parent.width * clamp(root.job-share, 0, 1); height: 100%; border-radius: 3px; background: Theme.fill;
+                        animate width { duration: 250ms; } }
+                    // no numbers yet: a short piece slides across, so it is clearly still working
+                    if root.job-spinning && root.job-state == "running" && !Job.asks: Rectangle {
+                        width: parent.width * 0.25; height: 100%; border-radius: 3px; background: Theme.fill;
+                        x: (Math.mod(animation-tick() / 1ms, 1600) / 1600) * (parent.width * 1.25) - parent.width * 0.25;
+                    }
+                }
+                Text { text: "You can keep working in other tabs while it is made."; font-size: 12px; color: Theme.dim; }
+            }
+        }
+        if root.job-state == "done": Rectangle {
+            border-radius: 12px; background: Theme.card;
+            HorizontalLayout {
+                padding: 18px; spacing: 14px;
+                Glyph { text: "\u{e73e}"; font-size: 18px; color: Theme.ink; width: 22px; }
+                VerticalLayout {
+                    alignment: center; spacing: 4px;
+                    Text { text: "Your video is ready"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    Text { text: root.job-path; font-size: 12px; color: Theme.dim; overflow: elide; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; HorizontalLayout { spacing: 10px; if root.board-link: QuietButton { text: "Open in Storyboard"; clicked => { root.open-board(); } }
+                    if Job.has-page: QuietButton { text: "Show in folder"; clicked => { root.show-in-folder(); } }
+                    if Job.has-page: MainButton { text: "See it"; clicked => { Job.see(); } }
+                    if !Job.has-page: MainButton { text: "Show in folder"; clicked => { root.show-in-folder(); } } } }
+            }
+        }
+        if root.job-state == "failed": Rectangle {
+            border-radius: 12px; background: Theme.card;
+            HorizontalLayout {
+                padding: 18px; spacing: 14px;
+                Glyph { text: "\u{e783}"; font-size: 18px; color: Theme.red; width: 22px; }
+                VerticalLayout {
+                    alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 40px;
+                    Text { text: root.job-title; font-size: 14px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    Text { text: root.job-text; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+                }
+                VerticalLayout { alignment: center; horizontal-stretch: 0; LinkButton { text: "Report it"; clicked => { Job.report(); } } }
+            }
+        }
+}
+
+// the page's main button (emerald) or the one beside it (grey)
+export component BigButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> main: true;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 180px; height: 42px; border-radius: 10px;
+    background: !root.enabled ? Theme.nav-selected : root.danger ? (ta.has-hover ? Theme.red.darker(12%) : Theme.red) : root.main ? (ta.has-hover ? Theme.fill-hover : Theme.fill)
+        : (ta.has-hover ? Theme.card-hover : Theme.card);
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Text { text: root.text; font-size: 14px; font-weight: 700; vertical-alignment: center;
+           color: !root.enabled ? Theme.dim : root.main ? #FFFFFF : Theme.text; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
+}
+
+// one line of typing; long text slides so the cursor stays in view
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> hint;
+    in property <bool> bare;       // no box of its own (it sits in a card)
+    in property <bool> enabled: true;
+    in property <bool> secret;     // dots instead of letters
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    callback left();               // the cursor went somewhere else
+    public function take-focus() { input.focus(); }
+    public function take-all() { input.focus(); input.select-all(); }
+    height: 34px;
+    border-radius: 8px;
+    background: bare ? transparent : Theme.field;
+    border-width: bare ? 0px : 1px;
+    border-color: input.has-focus ? Theme.ink : Theme.field-border;
+    animate border-color { duration: Theme.fast; }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    if root.text == "": Text { x: 10px; width: parent.width - 20px; height: 100%; text: root.hint; font-size: 13px; color: Theme.dim; vertical-alignment: center; overflow: elide; }
+    view := Rectangle {
+        x: 10px; width: parent.width - 20px; clip: true;
+        input := TextInput {
+            property <length> slide;
+            x: min(0px, max(view.width - self.width - 2px, self.slide));
+            width: max(view.width - 2px, self.preferred-width);
+            height: 100%;
+            vertical-alignment: center; single-line: true;
+            text <=> root.text;
+            enabled: root.enabled;
+            input-type: root.secret ? InputType.password : InputType.text;
+            font-size: 13px; color: Theme.text; selection-background-color: Theme.fill; selection-foreground-color: #FFFFFF;
+            accessible-label: root.hint;
+            edited => { root.edited(self.text); }
+            accepted => { root.accepted(self.text); }
+            changed has-focus => { if (!self.has-focus) { root.left(); } }
+            cursor-position-changed(at) => {
+                if (at.x + self.slide < 12px) { self.slide = min(0px, 12px - at.x); }
+                else if (at.x + self.slide > view.width - 14px) { self.slide = view.width - 14px - at.x; }
+            }
+        }
+    }
+}
+
+// several lines of typing (or reading): scrolls by itself and keeps the cursor in view
+export component TextBox inherits Rectangle {
+    in-out property <string> text;
+    in property <string> hint;
+    in property <bool> read-only;
+    in property <bool> mono;
+    in property <bool> boxed;      // on a card: with a field's own box
+    in property <bool> follow;     // new lines at the end are shown as they come (the log)
+    property <length> pad: boxed ? 9px : 15px;
+    callback edited(string);
+    callback left();               // the cursor went somewhere else
+    public function take-focus() { input.focus(); input.select-all(); }
+    public function copy-all() { input.select-all(); input.copy(); input.clear-selection(); }
+    border-radius: boxed ? 8px : 12px;
+    background: boxed ? Theme.field : Theme.card;
+    clip: true;
+    border-width: boxed || (input.has-focus && !read-only) ? 1px : 0px;
+    border-color: input.has-focus ? Theme.ink : Theme.field-border;
+    flick := Flickable {
+        x: root.pad; y: root.pad; width: parent.width - 2 * root.pad; height: parent.height - 2 * root.pad;
+        content-height: max(input.preferred-height, self.height);
+        input := TextInput {
+            width: flick.width;
+            height: max(self.preferred-height, flick.height);
+            text <=> root.text;
+            wrap: word-wrap; single-line: false; read-only: root.read-only;
+            font-family: root.mono ? Theme.mono-font : "Segoe UI";
+            font-size: root.mono ? 12px : 13px;
+            color: Theme.text; selection-background-color: Theme.fill; selection-foreground-color: #FFFFFF;
+            accessible-label: root.hint;
+            edited => { root.edited(self.text); }
+            changed has-focus => { if (!self.has-focus) { root.left(); } }
+            changed preferred-height => { if (root.follow) { flick.content-y = min(0px, flick.height - max(self.preferred-height, flick.height)); } }
+            cursor-position-changed(at) => {
+                if (root.read-only) { return; }
+                if (at.y + 22px > -flick.content-y + flick.height) { flick.content-y = -(at.y + 22px - flick.height); }
+                if (at.y < -flick.content-y) { flick.content-y = -at.y; }
+            }
+        }
+    }
+    if root.text == "": Text { x: root.pad; y: root.pad; width: parent.width - 2 * root.pad; text: root.hint; font-size: 13px; color: Theme.dim; wrap: word-wrap; }
+    // a thin mark of how far down the text is
+    if flick.content-height > flick.height + 1px: Rectangle {
+        x: parent.width - 8px; width: 3px; border-radius: 2px; background: Theme.field-border;
+        height: max(30px, flick.height * (flick.height / flick.content-height));
+        y: root.pad + (flick.height - self.height) * (-flick.content-y / (flick.content-height - flick.height));
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px; height: 22px; border-radius: 11px;
+    background: on ? Theme.fill : Theme.seg-pill;
+    border-width: on ? 0px : 1px; border-color: Theme.seg-pill-border;
+    animate background { duration: Theme.fast; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.toggled(!root.on); }
+    Rectangle {
+        width: 16px; height: 16px; border-radius: 8px;
+        x: root.on ? parent.width - 19px : 3px;
+        background: root.on ? #FFFFFF : Theme.muted;
+        animate x { duration: Theme.fast; easing: ease-out; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+}
+
+export component Heading inherits Text {
+    font-size: 16px; font-weight: 700; color: Theme.text;
+}
+
+// a rounded group of setting lines
+export component Card inherits Rectangle {
+    border-radius: 12px; background: Theme.card;
+    VerticalLayout { @children }
+}
+
+// one setting: its name (and what it means) on the left, the control on the right
+export component SettingRow inherits Rectangle {
+    in property <string> label;
+    in property <string> line;
+    in property <bool> first;
+    height: root.line != "" ? 63px : 46px;
+    if !root.first: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+    HorizontalLayout {
+        x: 0; y: 0; width: parent.width; height: parent.height; padding-left: 18px; padding-right: 18px; spacing: 14px;
+        VerticalLayout {
+            alignment: center; spacing: 3px; horizontal-stretch: 1; min-width: 40px;
+            Text { text: root.label; font-size: 13px; color: Theme.text; overflow: elide; }
+            if root.line != "": Text { text: root.line; font-size: 11px; color: Theme.dim; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; horizontal-stretch: 0; @children }
+    }
+}
+
+// the value of a setting with many choices: it opens a list
+export component ValueLink inherits Rectangle {
+    in property <string> text;
+    callback clicked(length, length);
+    height: 30px; width: row.preferred-width;
+    accessible-role: button;
+    accessible-label: root.text;
+    row := HorizontalLayout {
+        spacing: 10px;
+        Text { text: root.text; font-size: 13px; color: ta.has-hover ? Theme.ink : Theme.muted; vertical-alignment: center; }
+        Glyph { text: "\u{e76c}"; font-size: 9px; color: ta.has-hover ? Theme.ink : Theme.dim; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.absolute-position.x + root.width, root.absolute-position.y + root.height); } }
+}
+
+// drag to pick a number
+export component Slide inherits Rectangle {
+    in property <float> value;
+    in property <float> low;
+    in property <float> high: 100;
+    in property <string> label;
+    callback moved(float);
+    height: 30px;
+    property <float> share: clamp((value - low) / (high - low), 0, 1);
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.value);
+    accessible-value-minimum: root.low;
+    accessible-value-maximum: root.high;
+    accessible-action-increment => { root.moved(min(root.high, root.value + 1)); }
+    accessible-action-decrement => { root.moved(max(root.low, root.value - 1)); }
+    Rectangle { height: 4px; border-radius: 2px; background: Theme.field-border; }
+    Rectangle { x: 0; height: 4px; border-radius: 2px; width: parent.width * root.share; background: Theme.fill; }
+    Rectangle { width: 16px; height: 16px; border-radius: 8px; background: #FFFFFF; border-width: 1px; border-color: Theme.field-border;
+                x: (parent.width - 16px) * root.share; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        function pick() { root.moved(round(root.low + clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * (root.high - root.low))); }
+        moved => { self.pick(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.pick(); } }
+    }
+}
+
+// "‹ Create": the page before this one
+export component BackLink inherits HorizontalLayout {
+    in property <string> label;
+    callback clicked();
+    alignment: start;
+    Text { text: "‹ " + root.label; font-size: 13px; color: Theme.ink;
+           accessible-role: button; accessible-label: "Back to " + root.label; accessible-action-default => { root.clicked(); }
+           TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } } }
+}
+
+// a panel over the page's right side: a list to pick from, a question of the job, What's new
+export component SidePanel inherits Rectangle {
+    in property <string> title;
+    in property <string> line;
+    callback close();
+    background: #00000060;
+    TouchArea { clicked => { root.close(); } scroll-event(e) => { accept } }
+    Rectangle {
+        x: parent.width - self.width - 12px; y: 12px;
+        width: min(520px, parent.width - 24px); height: parent.height - 24px;
+        border-radius: 16px; background: Theme.main; border-width: 1px; border-color: Theme.field-border; clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding: 22px; spacing: 12px;
+            HorizontalLayout {
+                Text { text: root.title; font-size: 18px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; min-width: 40px; wrap: word-wrap; }
+                VerticalLayout { alignment: start; horizontal-stretch: 0; Rectangle {
+                    width: 32px; height: 32px; border-radius: 8px; background: x-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: button; accessible-label: "Close"; accessible-action-default => { root.close(); }
+                    Glyph { text: "\u{e711}"; font-size: 12px; color: Theme.muted; }
+                    x-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                } }
+            }
+            if root.line != "": Text { text: root.line; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            @children
+        }
+    }
+}
+
+// a page's own work (writing, translating, a download): what it does, how far it is, Stop
+export component BusyCard inherits Rectangle {
+    in property <string> text;
+    in property <float> share: -1;     // below 0: no numbers yet
+    in property <bool> stops: true;
+    callback stop();
+    border-radius: 12px; background: Theme.card;
+    VerticalLayout {
+        padding: 18px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.text; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; min-width: 40px; wrap: word-wrap; }
+            if root.share >= 0: Text { text: round(root.share * 100) + "%"; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+            if root.stops: VerticalLayout { alignment: center; horizontal-stretch: 0; QuietButton { text: "Stop"; clicked => { root.stop(); } } }
+        }
+        Rectangle {
+            height: 6px; border-radius: 3px; background: Theme.divider; clip: true;
+            if root.share >= 0: Rectangle { x: 0; width: parent.width * clamp(root.share, 0, 1); height: 100%; border-radius: 3px; background: Theme.fill; animate width { duration: 250ms; } }
+            if root.share < 0: Rectangle { width: parent.width * 0.25; height: 100%; border-radius: 3px; background: Theme.fill;
+                x: (Math.mod(animation-tick() / 1ms, 1600) / 1600) * (parent.width * 1.25) - parent.width * 0.25; }
+        }
+    }
+}

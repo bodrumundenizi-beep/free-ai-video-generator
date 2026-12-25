@@ -1,0 +1,5 @@
+# Dev tool only (not in CI, blocks nothing): `ruff check .` shows only findings worth reading.
+# F405/F403: the GUI split uses star imports on purpose (tests/split_names.py).
+[lint]
+select = ["F", "E9", "B", "PLE", "PLW", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "RUF012", "RUF005", "B008", "F405", "F403", "PLW0603"]

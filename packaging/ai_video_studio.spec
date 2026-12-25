@@ -1,8 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for AI Video Studio.
 
-Build:  pyinstaller --noconfirm --clean packaging/ai_video_studio.spec
-Output: dist/AIVideoStudio/AIVideoStudio.exe  (+ _internal/)
+Build:  cargo build --release  (in shell/, first: the app itself)
+        pyinstaller --noconfirm --clean packaging/ai_video_studio.spec
+Output: dist/AIVideoStudio/AIVideoStudio.exe        the app (Rust + Slint, shell/)
+                           AIVideoStudioEngine.exe  its Python engine (+ _internal/)
+
+The app keeps the name AIVideoStudio.exe: 5.7's own updater, its portable script and people's
+shortcuts all start that file.
 
 onedir, not onefile: the bundle is ~150 MB, most of it ffmpeg. onefile would
 re-extract all of it into %TEMP% on every single launch - seconds of delay each
@@ -13,11 +18,21 @@ copies a tree, and the portable ZIP is that tree.
 
 import importlib.util
 import os
+import shutil
 
 from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.win32 import icon, versioninfo
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
+SHELL = os.path.join(ROOT, "shell")
 ICON = os.path.join(ROOT, "assets", "icon.ico")
+VERSION = os.path.join(ROOT, "packaging", "version_info.txt")
+
+# The app: built by cargo, then given its icon and version details here (PyInstaller's own
+# tools for it), so the Rust side needs no resource compiler.
+APP_BUILT = os.path.join(SHELL, "target", "release", "ai-video-studio.exe")
+if not os.path.isfile(APP_BUILT):
+    raise SystemExit("Build the app first: cargo build --release, in shell/")
 
 # Royalty-free tracks placed in assets/music ship inside the app and show up in
 # Settings > Background music. Only audio files - not the folder's README.
@@ -44,10 +59,13 @@ TUTORIAL = [(os.path.join(ROOT, "src", "vidgen", "tutorial", "scene.html"), os.p
 # _internal/vidgen/explainer by vidgen.explainer.HERE.
 EXPLAINER_SRC = os.path.join(ROOT, "src", "vidgen", "explainer")
 # textures.json: the Poly Haven texture list (CC0), so the picker can browse before anything downloads
-EXPLAINER = [(os.path.join(EXPLAINER_SRC, f), os.path.join("vidgen", "explainer")) for f in ("page.html", "textures.json")] + [
+EXPLAINER = [(os.path.join(EXPLAINER_SRC, f), os.path.join("vidgen", "explainer")) for f in ("page.html", "textures.json", "places.json")] + [
     (os.path.join(EXPLAINER_SRC, sub, name), os.path.join("vidgen", "explainer", sub))
     for sub in ("kit", "lib") for name in os.listdir(os.path.join(EXPLAINER_SRC, sub)) if name.endswith(".js")
-]
+] + [(os.path.join(EXPLAINER_SRC, "people", name), os.path.join("vidgen", "explainer", "people"))   # 5.8: Microsoft Rocketbox (MIT)
+     for name in os.listdir(os.path.join(EXPLAINER_SRC, "people")) if name.endswith((".glb", ".md"))
+] + [(os.path.join(EXPLAINER_SRC, "place_thumbs", name), os.path.join("vidgen", "explainer", "place_thumbs"))   # 5.8: the photo places' previews
+     for name in os.listdir(os.path.join(EXPLAINER_SRC, "place_thumbs"))]
 
 # Example pictures of the AI looks (made with our own picture model), for the look picker.
 LOOKS_SRC = os.path.join(ROOT, "assets", "looks")
@@ -110,8 +128,8 @@ _fetch.loader.exec_module(fetch_lama)
 LAMA = [f for f in fetch_lama.bundle_files() if not f[0].endswith(".onnx")]
 
 a = Analysis(
-    [os.path.join(ROOT, "src", "ai_video_studio.py")],
-    pathex=[os.path.join(ROOT, "src")],
+    [os.path.join(SHELL, "engine.py")],
+    pathex=[SHELL, os.path.join(ROOT, "src")],
     binaries=[],
     # The window icon, and any bundled music, looked up at runtime by asset_path().
     # imageio reads its own version from package metadata when imported (the
@@ -183,7 +201,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="AIVideoStudio",
+    name="AIVideoStudioEngine",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -191,10 +209,13 @@ exe = EXE(
     # DLLs is the fastest route to a Defender/SmartScreen flag, and it costs
     # startup time on every launch. Not worth trading reputation for ~40 MB.
     upx=False,
-    console=False,
+    # The app talks to it through its standard input and output, and starts it with
+    # CREATE_NO_WINDOW: a console program with no console window, as when run from source.
+    console=True,
+    hide_console="hide-early",
     disable_windowed_traceback=False,
     icon=ICON,
-    version=os.path.join(ROOT, "packaging", "version_info.txt"),
+    version=VERSION,
     contents_directory="_internal",
 )
 
@@ -206,3 +227,8 @@ coll = COLLECT(
     upx=False,
     name="AIVideoStudio",
 )
+
+APP = os.path.join(coll.name, "AIVideoStudio.exe")
+shutil.copyfile(APP_BUILT, APP)
+icon.CopyIcons(APP, [ICON])
+versioninfo.write_version_info_to_executable(APP, versioninfo.load_version_info_from_text_file(VERSION))

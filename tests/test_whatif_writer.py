@@ -109,3 +109,29 @@ def test_a_long_what_if_is_split_into_the_real_things_it_affects():
     assert model.bodies[0]["temperature"] == 0.0 and "lora" not in model.bodies[0]   # the plain model
     with session(FakeModel(['{"parts": ["Teach'])) as s, pytest.raises(WriterError):
         s.whatif_outline("What if a whole country went to one school?")
+
+
+def test_an_add_on_that_will_not_load_costs_one_extra_start_not_one_per_what_if(monkeypatch):
+    monkeypatch.setattr(writer, "whatif_lora", lambda _stop=None: "whatif-lora.gguf")
+    monkeypatch.setattr(writer, "upgraded", lambda: True)
+    model = FakeModel([chain(("It holds you up.", [2]))] * 3)
+    model.lora_broken = True
+    with session(model) as s:
+        s.what_if("What if?", FACTS)
+        s.what_if("What if?", FACTS)
+        assert s.writer_info["addon"] == "failed to load"
+    with session(model) as s:   # a new session in the same app run doesn't try it again
+        s.what_if("What if?", FACTS)
+    assert model.loras == ["whatif-lora.gguf", None, None]
+
+
+def test_writer_info_says_which_writer_and_add_on_wrote_it(monkeypatch):
+    def info(found, upgraded):
+        monkeypatch.setattr(writer, "whatif_lora", lambda _stop=None: found)
+        monkeypatch.setattr(writer, "upgraded", lambda: upgraded)
+        with session(FakeModel([chain(("A.", [1]))]), gpu=True) as s:
+            s.what_if("What if?", FACTS)
+            return s.writer_info
+    assert info("whatif-lora.gguf", True) == {"model": writer.current().name, "gpu": True, "addon": True}
+    assert info(None, True)["addon"] == "not downloaded"   # missing, or the fetch failed
+    assert info(None, False)["addon"] is False              # Qwen3 4B: it has no add-on

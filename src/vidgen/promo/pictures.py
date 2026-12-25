@@ -99,7 +99,7 @@ def _usable(path: str, folder: str) -> str | None:
                 image.size = max(image.info.get("sizes", [image.size]))
             image.seek(0)
             stem = os.path.splitext(os.path.basename(path))[0][:40]
-            out = os.path.join(folder, f"{stem}-{hashlib.sha1(path.encode()).hexdigest()[:6]}.png")
+            out = os.path.join(folder, f"{stem}-{hashlib.sha1(path.encode(), usedforsecurity=False).hexdigest()[:6]}.png")
             image.convert("RGBA").save(out)
             return out
     except (OSError, ValueError, EOFError):
@@ -119,7 +119,7 @@ def _pick(candidates, work: str, limit: int = MAX_PICTURES) -> list[str]:
             continue
         try:
             with open(path, "rb") as fh:
-                digest = hashlib.sha1(fh.read()).hexdigest()
+                digest = hashlib.sha1(fh.read(), usedforsecurity=False).hexdigest()
         except OSError:
             continue
         if digest in hashes:
@@ -265,7 +265,7 @@ def cached(fetch, folder: str | None):
         return fetch
 
     def keep(url, limit):
-        path = os.path.join(folder, hashlib.sha1(url.encode()).hexdigest())
+        path = os.path.join(folder, hashlib.sha1(url.encode(), usedforsecurity=False).hexdigest())
         try:
             with open(path, "rb") as fh:
                 return fh.read()

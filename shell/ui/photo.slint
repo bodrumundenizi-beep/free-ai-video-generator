@@ -1,0 +1,247 @@
+// The Image editor: a photo, the brush, and three tools. The engine (photo.py) keeps the painting and the results.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Glyph, BigButton, LinkButton, QuietButton, Segmented, PageTitle, Heading, Field, Slide, Switch } from "base.slint";
+
+export struct Try { pic: image }
+export struct Recent { path: string, pic: image, title: string }
+export struct OwnPhoto { pic: image, about: string, show: bool }
+
+export global Photo {
+    in property <bool> open;
+    in property <string> name;
+    in property <image> picture;
+    in property <bool> has-picture;
+    in property <float> shape: 1;            // width / height
+    in property <[Try]> tries;               // the photo first, then the results
+    in property <int> at;
+    in property <bool> cut;                  // the shown one has its background removed
+    in property <bool> busy;
+    in property <bool> again;
+    in property <string> text;
+    in property <string> tone;
+    in property <bool> for-row;              // opened from one of Classic's photos: "Use this"
+    in property <[Recent]> recent;
+    in property <string> failed;
+    in-out property <int> tool;              // Change, Erase, Remove background
+    in-out property <int> rub;               // 0 Paint, 1 Rub out
+    in-out property <float> brush: 30;
+    in-out property <string> words;
+    in-out property <int> amount: 1;
+    in property <string> stroke;             // the line being painted, and those the engine hasn't drawn yet
+    in property <string> stale;
+    in-out property <length> scroll;
+    callback open-file();
+    callback open-recent(string);
+    callback line(float, float, int, float); // 0 begins, 1 goes on, 2 ends; the brush's share of the width
+    callback act(string);
+    callback pick(int);
+    callback pick-tool(int);
+    callback run(bool);
+    callback save(length, length);
+    callback use-it();
+}
+
+export global Own {                          // Classic's photos
+    in property <[OwnPhoto]> photos;
+    callback add();
+    callback remove(int);
+    callback about(int, string);
+    callback show(int, bool);
+    callback change(int);
+}
+
+component Stage inherits Rectangle {
+    border-radius: 12px; clip: true; background: Theme.dark ? #0D0D0E : #E6E6E8;
+    property <length> ph: max(40px, min(self.height - 24px, (self.width - 32px) / Photo.shape));
+    property <length> pw: ph * Photo.shape;
+    property <length> px: (self.width - pw) / 2;
+    property <length> py: (self.height - ph) / 2;
+    property <bool> down;
+    property <color> line: Photo.rub == 1 ? #00000080 : #3DDCB08C;
+    Image { x: root.px; y: root.py; width: root.pw; height: root.ph; source: Photo.picture; image-fit: fill; }
+    if !Photo.has-picture: Text { text: "Opening..."; font-size: 13px; color: Theme.dim; }
+    Rectangle {
+        x: root.px; y: root.py; width: root.pw; height: root.ph; clip: true;
+        for commands in [Photo.stale, Photo.stroke]: Path {
+            x: 0; y: 0; width: 100%; height: 100%;
+            viewbox-width: 1000; viewbox-height: 1000 / Photo.shape;
+            commands: commands; stroke: root.line; stroke-width: Photo.brush * 1px; fill: transparent;
+            stroke-line-cap: round; stroke-line-join: round;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: crosshair;
+        function at-x() -> float { return (self.mouse-x - root.px) / root.pw; }
+        function at-y() -> float { return (self.mouse-y - root.py) / root.ph; }
+        pointer-event(e) => {
+            if (e.button != PointerEventButton.left) { return; }
+            if (e.kind == PointerEventKind.down) { root.down = true; Photo.line(self.at-x(), self.at-y(), 0, Photo.brush * 1px / root.pw); }
+            else if (root.down && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel)) { root.down = false; Photo.line(self.at-x(), self.at-y(), 2, Photo.brush * 1px / root.pw); }
+        }
+        moved => { if (root.down) { Photo.line(self.at-x(), self.at-y(), 1, Photo.brush * 1px / root.pw); } }
+        accessible-role: image; accessible-label: "The photo: paint over a part of it";
+    }
+    if ta.has-hover: Rectangle {   // how big the brush is
+        x: ta.mouse-x - self.width / 2; y: ta.mouse-y - self.height / 2; width: Photo.brush * 1px; height: self.width; border-radius: self.width / 2;
+        border-width: 1.5px; border-color: #FFFFFF;
+        Rectangle { x: 1.5px; y: 1.5px; width: parent.width - 3px; height: self.width; border-radius: self.width / 2; border-width: 1px; border-color: #00000090; }
+    }
+}
+
+component Tries inherits Flickable {
+    height: 74px;
+    property <length> tile: 74px;
+    content-width: max(self.width, Photo.tries.length * (tile + 10px) + 90px);
+    for t[i] in Photo.tries: Rectangle {
+        x: i * (root.tile + 10px) + (i > 0 ? 14px : 0px); y: 1px; width: root.tile; height: 72px; border-radius: 8px; clip: true; background: Theme.card;
+        accessible-role: button; accessible-label: i == 0 ? "Your photo" : "Result " + i; accessible-action-default => { Photo.pick(i); }
+        Image { width: 100%; height: 100%; source: t.pic; image-fit: cover; opacity: t-ta.has-hover ? 0.85 : 1; }
+        if i == 0: Rectangle { y: parent.height - 18px; height: 18px; background: #101011C0; Text { text: "Your photo"; font-size: 10px; color: #FFFFFF; } }
+        if i == Photo.at: Rectangle { border-radius: 8px; border-width: 3px; border-color: Theme.ink; }
+        t-ta := TouchArea { mouse-cursor: pointer; clicked => { Photo.pick(i); } }
+    }
+}
+
+component Brush inherits HorizontalLayout {
+    spacing: 14px;
+    VerticalLayout { alignment: center; Segmented { options: ["Paint", "Rub out"]; selected: Photo.rub; picked(i) => { Photo.rub = i; } } }
+    Text { text: "Brush"; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Slide { width: 130px; label: "Brush size"; low: 6; high: 90; value: Photo.brush; moved(v) => { Photo.brush = v; } } }
+}
+
+component Bar inherits Rectangle { border-radius: 12px; background: Theme.card; }
+
+component Editor inherits VerticalLayout {
+    in property <length> inner;
+    property <bool> narrow: inner < 900px;
+    in property <string> help: Photo.tool == 0 ? "Paint over a part (or press Select all), then say what it should become, naming it: \"make the shoes blue\". Only the painted part changes."
+        : Photo.tool == 1 ? "Paint over something, and its shadow, then press Erase. With AI pictures you get two results to pick from."
+        : Photo.cut ? "Paint brings a part back, Rub out removes more." : "Nothing to paint: press Remove. You can fix the edges with the brush after it.";
+    spacing: 12px;
+    Stage { vertical-stretch: 1; min-height: 160px; }
+    if Photo.tries.length > 1: Tries { }
+    Bar { VerticalLayout {
+        padding-left: 14px; padding-right: 18px; padding-top: 10px; padding-bottom: 10px; spacing: 10px;
+        HorizontalLayout {
+            spacing: 24px;
+            VerticalLayout { alignment: center; Segmented { options: ["Change", "Erase", "Remove background"]; selected: Photo.tool; picked(i) => { Photo.pick-tool(i); } } }
+            if !root.narrow: HorizontalLayout { alignment: start; horizontal-stretch: 0; Brush { } }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+            VerticalLayout { alignment: center; HorizontalLayout { spacing: 18px;
+                LinkButton { text: "Clear"; clicked => { Photo.act("clear"); } }
+                LinkButton { text: "Select all"; clicked => { Photo.act("all"); } } } }
+        }
+        if root.narrow: HorizontalLayout { alignment: start; Brush { } }
+    } }
+    Bar { HorizontalLayout {
+        padding: 8px; padding-left: 6px; spacing: 14px;
+        if Photo.tool == 0: VerticalLayout { alignment: center; horizontal-stretch: 1;
+            Field { bare: true; text <=> Photo.words; hint: "What should the painted part become? For example: make the car green"; accepted => { if (!Photo.busy) { Photo.run(false); } } } }
+        if Photo.tool != 0: Text { horizontal-stretch: 1; min-width: 0px; text: Photo.tool == 1 ? "  Nothing to type: paint over it, then press Erase" : "  Nothing to type: press Remove"; font-size: 13px; color: Theme.dim; vertical-alignment: center; overflow: elide; }
+        if Photo.tool == 0 && !root.narrow: VerticalLayout { alignment: center; Segmented { options: ["Little", "Some", "A lot"]; selected: Photo.amount; picked(i) => { Photo.amount = i; } } }
+        if Photo.again && !Photo.busy: VerticalLayout { alignment: center; QuietButton { text: "Try again"; clicked => { Photo.run(true); } } }
+        if !Photo.busy: BigButton { width: 130px; height: 38px; text: Photo.tool == 0 ? "Change it" : Photo.tool == 1 ? "Erase" : "Remove"; clicked => { Photo.run(false); } }
+        if Photo.busy: BigButton { width: 130px; height: 38px; main: false; text: "Stop"; clicked => { Photo.act("stop"); } }
+    } }
+    if Photo.tool == 0 && root.narrow: HorizontalLayout { alignment: start; spacing: 12px;
+        Text { text: "How much"; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+        Segmented { options: ["Little", "Some", "A lot"]; selected: Photo.amount; picked(i) => { Photo.amount = i; } } }
+    HorizontalLayout { spacing: 10px;
+        if Photo.busy: Rectangle { width: 60px;
+            Rectangle { height: 4px; border-radius: 2px; background: Theme.field-border; clip: true;
+                Rectangle { x: -20px + mod(animation-tick() / 1ms, 1400) / 1400 * 80px; width: 20px; border-radius: 2px; background: Theme.ink; } } }
+        Text { min-height: 32px; horizontal-stretch: 1; text: Photo.text != "" ? Photo.text : root.help; font-size: 12px; wrap: word-wrap; vertical-alignment: center;
+               color: Photo.text == "" ? Theme.dim : Photo.tone == "bad" ? Theme.red : Photo.tone == "good" ? Theme.ink : Theme.muted; }
+    }
+}
+
+component Start inherits VerticalLayout {   // no photo yet
+    in property <length> inner;
+    alignment: start; spacing: 0px;
+    Rectangle {
+        height: 300px; border-radius: 12px; background: Theme.card;
+        VerticalLayout {
+            alignment: center; spacing: 14px;
+            HorizontalLayout { alignment: center; Glyph { text: "\u{eb9f}"; font-size: 32px; color: Theme.ink; } }
+            Text { text: Photo.failed != "" ? Photo.failed : "Start with a photo from your PC"; font-size: 14px; font-weight: 700; color: Photo.failed != "" ? Theme.red : Theme.text; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; BigButton { text: "Open a photo"; clicked => { Photo.open-file(); } } }
+        }
+    }
+    if Photo.recent.length > 0: Rectangle { height: 30px; }
+    if Photo.recent.length > 0: Heading { text: "Recent pictures from your videos"; }
+    if Photo.recent.length > 0: Rectangle { height: 14px; }
+    if Photo.recent.length > 0: grid := Rectangle {
+        property <int> cols: max(2, floor((root.inner + 16px) / 166px));
+        property <length> cell: min(170px, (root.inner - (cols - 1) * 16px) / cols);
+        height: ceil(min(Photo.recent.length, cols * 2) / cols) * (cell + 16px);
+        for r[i] in Photo.recent: Rectangle {
+            visible: i < grid.cols * 2;
+            x: mod(i, grid.cols) * (grid.cell + 16px); y: floor(i / grid.cols) * (grid.cell + 16px); width: grid.cell; height: grid.cell; border-radius: 12px; clip: true; background: Theme.card;
+            accessible-role: button; accessible-label: "A picture from " + r.title; accessible-action-default => { Photo.open-recent(r.path); }
+            Image { width: 100%; height: 100%; source: r.pic; image-fit: cover; opacity: r-ta.has-hover ? 0.85 : 1; }
+            r-ta := TouchArea { mouse-cursor: pointer; clicked => { Photo.open-recent(r.path); } }
+        }
+    }
+}
+
+export component PhotoPage inherits Rectangle {
+    in property <length> room-w;
+    in property <string> back-label;
+    callback back();
+    property <length> inner: room-w - 56px;
+    property <length> need: 74px + (inner < 900px ? 470px : 380px) + (Photo.tries.length > 1 ? 86px : 0px);   // lower than this, the page scrolls
+    VerticalLayout {
+        padding-left: 26px; padding-top: 22px;
+        Rectangle {
+            height: 62px;
+            PageTitle { x: 0; y: 0; text: "Image editor"; }
+            Text { x: 0; y: 42px; width: root.inner - (Photo.open ? 380px : 0px); overflow: elide; font-size: 13px; color: Theme.muted;
+                   text: Photo.open ? Photo.name : "Change part of a photo, erase things, or remove the background"; }
+            if Photo.open: HorizontalLayout {
+                x: root.inner - self.preferred-width; width: self.preferred-width; y: 14px; height: 32px; spacing: 20px;
+                LinkButton { height: 32px; text: "Open photo"; enabled: !Photo.busy; clicked => { Photo.open-file(); } }
+                keep := LinkButton { height: 32px; text: "Save as picture"; enabled: !Photo.busy && Photo.at > 0; clicked => { Photo.save(self.absolute-position.x + self.width, self.absolute-position.y + 38px); } }
+                LinkButton { height: 32px; bold: true; text: Photo.for-row ? "Use this" : "Use in a new video"; enabled: !Photo.busy && Photo.at > 0; clicked => { Photo.use-it(); } }
+            }
+        }
+        Rectangle { height: 12px; }
+        sv := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: Photo.open ? max(self.visible-height, root.need - 74px) : max(self.visible-height, 860px);
+            if Photo.open: Editor { x: 0; y: 0; width: root.inner; height: sv.content-height - 22px; inner: root.inner; }
+            if !Photo.open: Start { x: 0; y: 0; width: root.inner; inner: root.inner; }
+        }
+    }
+}
+
+// Classic's "Your photos": what is in each one, whether it is shown, and Change it
+export component OwnPhotos inherits VerticalLayout {
+    in property <string> hint: "Optional. The script is written around them.";
+    alignment: start; spacing: 0px;
+    HorizontalLayout {
+        spacing: 14px;
+        Text { text: "Your photos"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+        Text { text: Own.photos.length == 0 ? root.hint : "Leave a box empty and the app looks at the photo itself."; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        LinkButton { glyph: "\u{e710}"; text: "Add photos"; enabled: Own.photos.length < 10; clicked => { Own.add(); } }
+    }
+    if Own.photos.length > 0: Rectangle { height: 14px; }
+    if Own.photos.length > 0: Rectangle {
+        border-radius: 12px; background: Theme.card;
+        VerticalLayout {
+            for p[i] in Own.photos: Rectangle {
+                height: 68px;
+                if i > 0: Rectangle { y: 0; x: 84px; width: parent.width - 84px; height: 1px; background: Theme.divider; }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; spacing: 14px;
+                    VerticalLayout { alignment: center; Rectangle { width: 60px; height: 48px; border-radius: 6px; clip: true; Image { width: 100%; height: 100%; source: p.pic; image-fit: cover; } } }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Field { text <=> p.about; hint: "What is in this photo?"; edited(t) => { Own.about(i, t); } } }
+                    Text { text: "Use in the video"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Switch { label: "Use in the video"; on: p.show; toggled(v) => { Own.show(i, v); } } }
+                    VerticalLayout { alignment: center; LinkButton { text: "Change it..."; clicked => { Own.change(i); } } }
+                    VerticalLayout { alignment: center; LinkButton { glyph: "\u{e711}"; clicked => { Own.remove(i); } } }
+                }
+            }
+        }
+    }
+}

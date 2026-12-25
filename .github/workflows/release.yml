@@ -88,13 +88,24 @@ jobs:
         # The Image editor's eraser, bundled inside the app; its weights are halved on the way.
         run: python packaging/fetch_lama.py
 
-      - name: Build with PyInstaller
+      - name: Build the app (Rust + Slint)
+        # shell/.cargo/config.toml puts the C runtime inside the exe. --locked: exactly Cargo.lock.
+        working-directory: shell
+        run: cargo build --release --locked
+
+      - name: Build the engine and put both together (PyInstaller)
         run: pyinstaller --noconfirm --clean packaging/ai_video_studio.spec
 
       - name: Smoke-check the bundle
         shell: pwsh
         run: |
-          if (-not (Test-Path dist/AIVideoStudio/AIVideoStudio.exe)) { throw "exe missing" }
+          if (-not (Test-Path dist/AIVideoStudio/AIVideoStudio.exe)) { throw "the app is missing" }
+          if ((Get-Item dist/AIVideoStudio/AIVideoStudio.exe).VersionInfo.ProductVersion.Trim() -ne "${{ steps.ver.outputs.version }}") { throw "the app has no or the wrong version details" }
+          if (-not (Test-Path dist/AIVideoStudio/AIVideoStudioEngine.exe)) { throw "the engine is missing" }
+          python packaging/smoke_engine.py dist/AIVideoStudio
+          if ($LASTEXITCODE -ne 0) { throw "the built engine does not work" }
+          if (Test-Path dist/AIVideoStudio/igpu-only.txt) { throw "that is a test build" }
+          if (Test-Path dist/AIVideoStudio/test-build.txt) { throw "that is a test build" }
           $ff = Get-ChildItem dist/AIVideoStudio/_internal/imageio_ffmpeg/binaries -Filter ffmpeg*.exe -ErrorAction SilentlyContinue
           if (-not $ff) { throw "bundled ffmpeg missing - did pyinstaller-hooks-contrib change?" }
           if (-not (Test-Path dist/AIVideoStudio/_internal/assets/icon.ico)) { throw "icon asset missing" }
@@ -102,6 +113,7 @@ jobs:
           if (-not (Test-Path dist/AIVideoStudio/_internal/llama/llama-server.exe)) { throw "llama.cpp (Smart writer) missing" }
           if (-not (Test-Path dist/AIVideoStudio/_internal/realesrgan/models/realesr-animevideov3-x4.bin)) { throw "Real-ESRGAN (picture sharpener) missing" }
           if (-not (Test-Path dist/AIVideoStudio/_internal/taef1/taef1.safetensors)) { throw "TAEF1 (tiny picture decoder) missing" }
+          if (-not (Test-Path dist/AIVideoStudio/_internal/tokenizers)) { throw "tokenizers (what-if fact checker) missing" }
           # It must at least start outside the build tree: a missing DLL shows here.
           & dist/AIVideoStudio/_internal/llama/llama-server.exe --version
           if ($LASTEXITCODE -ne 0) { throw "bundled llama-server.exe does not run" }

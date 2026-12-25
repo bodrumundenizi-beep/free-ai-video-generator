@@ -3,7 +3,13 @@
 ; Build:  "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=3.0.0 packaging\installer.iss
 ; Output: dist\installer\AIVideoStudio-<version>-setup.exe
 ;
-; Requires dist\AIVideoStudio\ to exist, i.e. run PyInstaller first.
+; Requires dist\AIVideoStudio\ to exist: the app (cargo, in shell\), then PyInstaller.
+;
+; Test builds, never published, that install beside the real app and touch nothing of it:
+;   /DTestBuild   the same app under another name, for trying installs, updates and uninstalls
+;   /DIgpuOnly    only uses the graphics built into the processor (src\vidgen\igpu.py), with
+;                 its own settings and videos folder. /DPlacesDir=... adds the photo places in
+;                 that folder, which are not on GitHub yet.
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
@@ -13,13 +19,26 @@
 #ifndef SourceDir
   #define SourceDir "..\dist\AIVideoStudio"
 #endif
-; A test build (/DTestBuild) installs beside the real app instead of over it.
-#ifdef TestBuild
-  #define MyAppName    "AI Video Studio Test"
-  #define MyAppId      "{{7C0B6E0A-3D0B-4B0E-9C1B-5E7B0C2D9A11}"
+#ifdef IgpuOnly
+  #define TestBuild
+  #define MyAppName    "AI Video Studio iGPU Test"
+  #define MyAppId      "{{3E1D6C52-8A0F-4C5B-B7D4-2F9A61C08E37}"
+  #define Taskbar      "AIVideoStudio.Test.iGPU"
+#elif defined(TestBuild)
+  #ifndef MyAppName
+    #define MyAppName  "AI Video Studio Test"
+    #define MyAppId    "{{7C0B6E0A-3D0B-4B0E-9C1B-5E7B0C2D9A11}"
+  #endif
+  #define Taskbar      "AIVideoStudio.Test"
 #else
+  #define Taskbar      "AIVideoStudio.Desktop.3"
   #define MyAppName    "AI Video Studio"
   #define MyAppId      "{{B109BA40-FBF4-4475-852D-8CE0284DC108}"
+#endif
+#ifdef IgpuOnly
+  #define Vault        "AIVideoStudioIGPU"
+#else
+  #define Vault        "AIVideoStudio"
 #endif
 #define MyAppExeName   "AIVideoStudio.exe"
 #define MyAppPublisher "AI Video Studio"
@@ -95,18 +114,34 @@ Name: "newwriter"; \
   Description: "Download the new Smart writer (now sees images, about 3 GB)"; \
   GroupDescription: "Smart writer:"; Check: OldWriterPresent
 
+[InstallDelete]
+; An update replaces the whole engine: files only the old version had must not stay (5.7's
+; window library, for one). Nothing of the user's is ever kept in there.
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef TestBuild
+; Read by the app: no update checks, not counted as an install (shell\prefs.py).
+Source: "test-build.txt"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+#ifdef IgpuOnly
+Source: "igpu-only.txt"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef PlacesDir
+Source: "{#PlacesDir}\*"; DestDir: "{localappdata}\AIVideoStudio\places"; \
+  Flags: onlyifdoesntexist recursesubdirs createallsubdirs uninsneveruninstall
+#endif
+#endif
 Source: "..\THIRD-PARTY-LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; AppUserModelID must match APP_MODEL_ID in src/gui/base.py, or a pinned
+; AppUserModelID must match the one in shell\src\pack.rs, or a pinned
 ; taskbar shortcut will not group with the running window.
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; \
-  AppUserModelID: "AIVideoStudio.Desktop.3"
+  AppUserModelID: "{#Taskbar}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; \
-  Tasks: desktopicon; AppUserModelID: "AIVideoStudio.Desktop.3"
+  Tasks: desktopicon; AppUserModelID: "{#Taskbar}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; \
@@ -117,12 +152,19 @@ Filename: "{app}\{#MyAppExeName}"; \
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: RelaunchAsked
 
 [UninstallDelete]
-; Scratch space only, never user data.
+; Scratch space only, never user data. (A test build shares it with the real app.)
+#ifndef TestBuild
 Type: filesandordirs; Name: "{localappdata}\Temp\AIVideoStudio"
+#endif
 ; The AI models: 2.9 GB that only this app uses, and can fetch again.
 ; (Not for a test build: it shares the real app's model and must not delete it.)
 #ifndef TestBuild
 Type: filesandordirs; Name: "{localappdata}\AIVideoStudio\models"
+; And the rest it downloads there: the picture program, 3D places and textures, the voice pack.
+Type: filesandordirs; Name: "{localappdata}\AIVideoStudio\sd"
+Type: filesandordirs; Name: "{localappdata}\AIVideoStudio\places"
+Type: filesandordirs; Name: "{localappdata}\AIVideoStudio\textures"
+Type: filesandordirs; Name: "{localappdata}\AIVideoStudio\voicepack"
 Type: dirifempty; Name: "{localappdata}\AIVideoStudio"
 #endif
 
@@ -312,7 +354,13 @@ begin
   // and their script. Ask, default to No, and let a silent uninstall keep them.
   if CurUninstallStep = usPostUninstall then
   begin
+#ifdef IgpuOnly
+    SettingsDir := ExpandConstant('{userappdata}\AI Video Studio iGPU Test');
+#elif defined(TestBuild)
+    exit;   // it uses the real app's settings: never offered for deletion
+#else
     SettingsDir := ExpandConstant('{userappdata}\AIVideoStudio');
+#endif
     if DirExists(SettingsDir) then
       if SuppressibleMsgBox(
            'Also remove your AI Video Studio settings?' #13#10 #13#10
@@ -321,9 +369,9 @@ begin
       begin
         DelTree(SettingsDir, True, True, True);
         // The API keys live in Windows Credential Manager (vidgen/keyvault.py), not the folder.
-        Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:AIVideoStudio/api_key', '',
+        Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:{#Vault}/api_key', '',
              SW_HIDE, ewWaitUntilTerminated, ResultCode);
-        Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:AIVideoStudio/pixabay_key', '',
+        Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:{#Vault}/pixabay_key', '',
              SW_HIDE, ewWaitUntilTerminated, ResultCode);
       end;
   end;

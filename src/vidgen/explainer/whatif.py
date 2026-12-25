@@ -14,31 +14,36 @@ import re
 from dataclasses import dataclass, field
 
 from .. import factcheck, webfacts
-from . import SETS, ExplainerError, Plan, Scene, make, normalise, plan_from_chain, says, MOMENTS
+from . import SETS, ExplainerError, Plan, Scene, make, normalise, plan_from_chain, presenter_for, says, MOMENTS, known_set, nobody_in, places
 
 # Words that put a what-if in a place (the set), besides the set's own moment words.
 SET_WORDS = {
     "home": ["house", "at home", "your home", "room", "sofa", "couch", "kitchen", "bedroom", "apartment", "candle",
              "power cut", "phone", "coffee", "fridge"],
-    "elevator": ["elevator", "lift"],
-    "street": ["city", "street", "traffic", "car ", "cars", "road", "town", "driver", "pedestrian", "bus", "train",
+    "elevator": ["elevator", "lift ", "lifts"],
+    "street": ["city", "street", "traffic", "car ", "cars", "road", "town", "driver", "pedestrian", "bus ", "buses", "train ", "trains",
                "station", "bike", "bicycle", "cycling", "power line", "power plant", "electric"],
-    "outdoors": ["forest", "woods", "camping", "camp", "park", "tree", "mountain", "nature", "a field", "open field", "meadow",
+    "outdoors": ["forest", "woods", "camping", "camp ", "camps", "park", "tree", "mountain", "nature", "a field", "open field", "meadow",
                  "hike", "volcano", "lightning", "roller coaster", "wasp", "bee ", "bees", "insect", "sting"],
     "space": ["space", "planet", "moon", "asteroid", "astronaut", "orbit", "rocket", "galaxy", "mars", "satellite", "red giant", "star ", "stars"],
-    "lab": ["chemical", "experiment", "lab", "acid", "reaction", "bleach", "ammonia", "flask", "scientist", "reactor", "nuclear", "radiation",
+    "lab": ["chemical", "experiment", "lab ", "labs", "acid", "reaction", "bleach", "ammonia", "flask", "scientist", "reactor", "nuclear", "radiation",
             "van de graaff", "static"],
-    "inside body": ["blood", "heart", "germ", "virus", "body", "cell", "immune", "brain", "nerve", "infection", "shrink"],
-    "underwater": ["ocean", "sea ", "underwater", "dive", "diving", "shark", "fish", "swim", "submarine", "coral"],
+    "inside body": ["blood", "heart", "germ ", "germs", "virus", "body", "cell ", "cells", "immune", "brain", "nerve", "infection", "shrink"],
+    "underwater": ["ocean", "sea ", "underwater", "dive ", "dives", "dived", "diver ", "divers ", "diving", "shark", "fish", "swim", "submarine", "coral"],
     "classroom": ["school", "class ", "classroom", "teacher", "student", "exam", "test ", "homework", "lesson"],
-    "airplane": ["plane", "flight", "airplane", "pilot", "airport", "aircraft", "turbulence"],
+    "airplane": ["plane ", "planes", "flight", "airplane", "pilot", "airport", "aircraft", "turbulence"],
     "arctic": ["arctic", "antarctic", "polar", "glacier", "iceberg", "north pole", "south pole", "penguin", "avalanche",
-               "ski", "snow"],
+               "ski ", "skiing", "snow"],
     "desert": ["desert", "sahara", "camel", "cactus", "dune", "sandstorm", "oasis"],
     "castle": ["castle", "medieval", "knight", "king", "queen", "siege", "kingdom", "middle ages"],
     "hospital": ["hospital", "doctor", "surgery", "broken", "injury", "ambulance", "nurse", "sick", "x ray"],
 }
 DEFAULT_SET = "outdoors"
+# The hand-made places any everyday idea falls into: a photo place the question names wins over these, but
+# never over a place with its own things happening (the elevator's brakes, the classroom's hands up).
+# The 5.7 place whose real version is the default now (Deniz, 2026-12-12); the drawn one stays in the place list.
+REAL = {"street": "busy street", "classroom": "lecture room"}
+GENERAL = ("home", "street", "outdoors", "lab", "arctic")
 
 
 class NotEnoughFacts(ExplainerError):
@@ -54,10 +59,12 @@ class Story:
     pages: list[str] = field(default_factory=list)
     doubts: list[bool] = field(default_factory=list)   # per step: the fact checker isn't sure of it
     title: str = ""   # a long what-if's part: what the narrator says instead of the whole question
+    writer: dict = field(default_factory=dict)   # writer.Session.writer_info: model, add-on, gpu
 
     @property
     def plan(self) -> Plan:
-        return normalise(plan_from_chain(self.set, self.question, self.chain))
+        plan = normalise(plan_from_chain(self.set, self.question, self.chain))
+        return background_moments(plan) if nobody_in(self.set) else plan   # nobody to watch there: the place itself moves
 
 
 def _hits(words: list[str], text: str) -> int:
@@ -77,7 +84,41 @@ def pick_set(question: str, chain: list[dict], default: str = DEFAULT_SET) -> st
             return 0
         return place + sum(says(name, m, line) for m in MOMENTS.get(name, []) for line in [question, *steps.split(". ")])
     best = max(SETS, key=score)
-    return best if score(best) > 0 else default
+    asked = {name: _hits(p["words"], question) for name, p in places.library().items()}
+    # as many words each: the one the question names first ("a pirate found your ship")
+    text = " " + re.sub(r"[^a-z]+", " ", question.lower())
+    first = {name: min((text.find(" " + w.rstrip()) % 10000 for w in places.library()[name]["words"]), default=0) for name in asked}
+    photo = max(asked, key=lambda name: (asked[name], -first[name]), default="")
+    if photo and asked[photo] and (best in GENERAL or not score(best) or asked[photo] > _hits(SET_WORDS.get(best, []), question)):
+        return photo
+    return real(best) if score(best) > 0 else default
+
+
+def real(name: str) -> str:
+    return REAL[name] if REAL.get(name) in places.library() else name
+
+
+def find_set(question: str, chain: list[dict], session) -> str:
+    """The place for an idea: from its words, else the Smart writer picks one from the list."""
+    found = pick_set(question, chain, default="")
+    if found:
+        return found
+    named = getattr(session, "place", None)   # absent on old sessions and in tests
+    found = named(question, [*SETS, *places.library()]) if named else ""
+    return real(found) if known_set(found) else DEFAULT_SET
+
+
+_PER = re.compile(r"(?:(?:milli|micro|nano|kilo|centi)?(?:second|metre|meter|gram|litre|liter)|minute|hour|day|week|month|year|"
+                  r"decade|century|mile|person|square|cubic)s?\b", re.I)
+
+
+def sayable(chain: list[dict]) -> list[dict]:
+    """The steps as they are read out: "red/yellow light" was said as "red slash yellow", and "metres/second" is
+    "metres per second". Not "km/h" or "and/or"."""
+    for step in chain:
+        step["text"] = re.sub(r"(?<=[a-z]{3})/(?=[a-z]{3})",
+                              lambda m: " per " if _PER.match(m.string, m.end()) else " or ", step["text"])
+    return chain
 
 
 def answers_nothing(chain: list[dict]) -> bool:
@@ -97,13 +138,39 @@ def write(question: str, session, set_name: str | None = None) -> Story:
     if not facts:
         raise ExplainerError("Wikipedia couldn't be reached, or it has nothing on this idea. "
                              "Check the internet connection, or try another what-if.")
-    chain = session.what_if(question, facts)
+    chain = sayable(session.what_if(question, facts))
     if answers_nothing(chain):
         raise NotEnoughFacts("Not enough facts for this idea: Wikipedia doesn't say what would "
                              "happen. Try another what-if, or say it differently.")
-    return Story(question, set_name if set_name in SETS else pick_set(question, chain), chain, facts, pages)
+    return Story(question, set_name if known_set(set_name or "") else find_set(question, chain, session), chain, facts, pages,
+                 writer=dict(getattr(session, "writer_info", {})))
 
 
+# 5.8: an explainer is a what-if with another question: any topic ("Why does 0.999... equal 1?", "hello in
+# Spanish") taught step by step from facts, each step with a line for the board, in the real classroom.
+EXPLAIN_SET = "classroom"
+
+
+def explain(topic: str, session, set_name: str | None = None) -> Story:
+    """The facts and the steps for an explainer. Raises ExplainerError like write(), NotEnoughFacts when the
+    facts explain nothing. Board lines with numbers are worked out before they are shown (board.checked)."""
+    topic = " ".join(topic.split())
+    if not topic:
+        raise ExplainerError("Type a topic first.")
+    pages, words = session.explain_pages(topic)
+    facts, found = webfacts.explain_facts(topic, suggested=pages, words=words)
+    if not facts:
+        raise ExplainerError("Wikipedia couldn't be reached, or it has nothing on this topic. "
+                             "Check the internet connection, or try another topic.")
+    chain = sayable(session.explain(topic, facts))
+    if answers_nothing(chain):
+        raise NotEnoughFacts("Not enough facts to explain this: Wikipedia doesn't cover it. "
+                             "Try another topic, or say it differently.")
+    return Story(topic, set_name if known_set(set_name or "") else real(EXPLAIN_SET), chain, facts, found,
+                 writer=dict(getattr(session, "writer_info", {})))
+
+
+PHOTO_PLACES = 3   # in one long video: each is a big picture in the graphics card's memory, and hopping about confuses
 LONG_PARTS = 12   # ~3-4 steps a part, ~5 s a line: 10 parts made 3.6 min (2026-12-05), 12 aim for ~4.5
 
 
@@ -119,7 +186,7 @@ CHAPTER_SHOTS = ["crane up", "wide"]
 BACKGROUND = {"classroom": ["students"], "space": ["orbit"], "underwater": ["fish", "bubbles"],
               "inside body": ["blood flow"], "airplane": ["clouds"], "arctic": ["aurora", "breath"],
               "castle": ["torches"], "hospital": ["heart monitor", "drip"], "lab": ["bubbling", "screen"],
-              "street": ["traffic", "crowd"], "desert": ["heat"]}
+              "street": ["traffic", "crowd"], "busy street": ["traffic", "crowd"], "desert": ["heat"]}
 
 
 def background_moments(plan: Plan, skip=()) -> Plan:
@@ -143,6 +210,10 @@ class LongStory:
     what-if of its own with its own facts and chain. One video: each part in its own place."""
     question: str
     parts: list[Story]
+
+    @property
+    def writer(self) -> dict:   # the last part's: a failed add-on stays failed for the rest
+        return self.parts[-1].writer
 
     @property
     def set(self) -> str:
@@ -196,17 +267,21 @@ def write_long(question: str, session, set_name: str | None = None, parts: int =
         facts, pages = webfacts.whatif_facts(sub, suggested=session.wiki_pages(sub), skip=used)
         if not facts:
             continue
-        chain = session.what_if(sub, facts)
+        chain = sayable(session.what_if(sub, facts))
         if answers_nothing(chain):
             continue
         used.update(facts)
         if whole is None:
-            whole = pick_set(question, chain)
+            whole = find_set(question, chain, session)
         # a part moves to another place only when its own name points there ("classroom exams"):
         # its steps alone ("...into your body") would hop between places for no reason
-        names_place = any(_hits(words, thing) for words in SET_WORDS.values())
-        place = set_name if set_name in SETS else pick_set(thing, chain, default=whole) if names_place else whole
-        done.append(Story(sub, place, chain, facts, pages, title=title(thing)))
+        names_place = any(_hits(words, thing) for words in [*SET_WORDS.values(), *(p["words"] for p in places.library().values())])
+        place = set_name if known_set(set_name or "") else pick_set(thing, chain, default=whole) if names_place else whole
+        used_photos = {p.set for p in done if p.set in places.library()}
+        if place in places.library() and place not in used_photos and len(used_photos) >= PHOTO_PLACES:
+            place = whole if whole not in places.library() or whole in used_photos else done[-1].set
+        done.append(Story(sub, place, chain, facts, pages, title=title(thing),
+                          writer=dict(getattr(session, "writer_info", {}))))
     if len(done) < 2:
         raise NotEnoughFacts("Not enough facts for a long video on this idea: Wikipedia doesn't say "
                              "enough about what would happen. Try a short video, or another what-if.")
@@ -242,11 +317,26 @@ def honest_steps(story: Story | LongStory) -> int:
     return sum(1 for p in parts for step in p.chain if not step.get("because"))
 
 
+# Below these, the window says Wikipedia had little. Tuned on tools/whatif_eval.py (2026-12-08): the plan's
+# 3 pages / 4 steps would have flagged 23 of 26 ideas; these flag 11.
+THIN_PAGES = 2
+THIN_STEPS = 3
+
+
+def thin(story: Story | LongStory) -> bool:
+    """The facts behind the story are thin: few pages gave facts, or few steps have a source."""
+    parts = story.parts if isinstance(story, LongStory) else [story]
+    sourced = sum(len(p.chain) for p in parts) - honest_steps(story)
+    return len(story.pages) < THIN_PAGES or sourced < THIN_STEPS
+
+
 def make_video(story: Story | LongStory, out_path: str, short_honest: bool = False, **kw) -> Plan:
     """Draw the story. The graphics card first (fast); if its WebGL can't draw the page,
     the browser's own software drawing (slower, but it works on every PC). ``short_honest``:
     the narrator says each "the facts don't say ..." step as just "The facts don't say."
-    (the user's choice; the window still shows them in full)."""
+    (the user's choice; the window still shows them in full). ``presenter``: one of PEOPLE,
+    left out = picked from the question."""
+    kw["presenter"] = kw.get("presenter") or presenter_for(story.question)
     plan = story.plan
     if short_honest:
         for sc in plan.scenes:

@@ -223,5 +223,7 @@ def groups() -> list:
     """[(group name, [tip text, ...])] in GROUP_NAMES order, for the picker."""
     by_kind = {}
     for text, place_id in TIPS:
+        if not winmap.here(winmap.BY_ID[place_id]):   # a page this Windows doesn't have
+            continue
         by_kind.setdefault(hooks.kind_of(winmap.BY_ID[place_id]), []).append(text)
     return [(GROUP_NAMES[k], by_kind[k]) for k in GROUP_NAMES if k in by_kind]

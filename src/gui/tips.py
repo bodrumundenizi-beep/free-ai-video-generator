@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from gui.base import *  # noqa: F401,F403  (the names these had in one file)
+from vidgen import igpu
 
 # ---- moved from ai_video_studio.py, unchanged below ----
 
@@ -282,6 +283,10 @@ class TipDialog(ctk.CTkToplevel):
             window = screen.foreground_rect() if hwnd else None
         except OSError:
             controls, window = [], None
+        if drive.route(place) == "settings" and winmap.landed_on_home(controls):
+            # Asked for a page this Windows doesn't have, Settings opens its first page: the bar then asked for a
+            # click that nobody could find (HP with Windows 10, 2026-12-24).
+            raise tips.TipRefused(f"Settings on this PC has no \"{name}\" page, so the app can't record this tip here.")
         if not controls:
             return uiread.recall(store, place.id)   # read here before, when Windows allowed it
         buttons = uiread.targets(controls, window)
@@ -583,6 +588,8 @@ class TipSession:
         """Worker: search Settings for the page and click it, or open it directly."""
         home = uiread.read(self.hwnd)
         self.nav_blurs = uiread.private(home)   # the account card on Settings' home page
+        if igpu.ON:   # the test build: is Windows 10's first page told apart? (only yes or no: it shows the account)
+            igpu.note("tip home page", str(winmap.landed_on_home(home)))
         try:
             found = drive.settings_search(self.hwnd, self.place, self.did, self.stopped)
         except drive.Interrupted:
@@ -598,6 +605,8 @@ class TipSession:
             time.sleep(2.0)
             self.did(f"Open {self.place.name}.", None)
         controls = drive.settled(self.hwnd)   # read too early, switches show the wrong way
+        if igpu.ON:
+            igpu.note("tip page", f"{self.place.id} home: {winmap.landed_on_home(controls)}")
         self.app.call_soon(lambda: self.after_nav(controls))
 
     def after_nav(self, controls):

@@ -1,0 +1,3 @@
+# the C runtime inside the exe: a PC without Microsoft's VC++ files must be able to start the app
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,545 @@
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, Glyph, MainButton, QuietButton, LinkButton, Segmented, Switch, Card, SettingRow, Picture, PageTitle, JobCard, Job } from "base.slint";
+import { Board, Setup, BoardPage } from "board.slint";
+import { Thumb } from "thumb.slint";
+import { Library, Dash, VideosPage, DashboardPage } from "pages.slint";
+import { Prefs, SettingsPage } from "prefs.slint";
+import { Gallery, ThumbsPage, DeskPage } from "gallery.slint";
+import { Photo, Own, PhotoPage, OwnPhotos } from "photo.slint";
+import { Story, Several, Promo, StoryPage, SeveralPage, PromoPage } from "features.slint";
+import { Topic, Looks, TopicPage } from "whatif.slint";
+import { Tut, Bar, TutorialPage, BarView } from "tutorial.slint";
+import { Draft, Made, Copy, Words, QuestionsPage, ScriptPage, ResultPage, CopyPage, TranslatePage } from "made.slint";
+import { Keys, Tour, Report, Voice, Tip, WelcomePage, TourPage, ReportPage, VoicePage, TipPage } from "first.slint";
+import { Overlays, Menu, Ask, Files, Strip, Need, News, Tips } from "over.slint";
+export { Theme, Board, Setup, Thumb, Menu, Ask, Files, Library, Dash, Prefs, Gallery, Photo, Own, Job, Story, Several, Promo, Topic, Looks, Tut, Bar,
+         Strip, Need, News, Tips, Draft, Made, Copy, Words, Keys, Tour, Report, Voice, Tip }
+
+// Home's data, filled by the Python engine a moment after the window is up
+export global Home {
+    in property <string> greeting;
+    in property <string> status;
+    in property <bool> has-continue;
+    in property <string> cont-title;
+    in property <string> cont-when;
+    in property <image> cont-pic;
+    in property <bool> cont-tall: true;
+    in property <string> cont-project;
+    in property <bool> has-news;
+    in property <string> news-title;
+    in property <string> news-line;
+}
+
+export struct Feature { key: string, title: string, line: string, pic: image, glyph: string }
+export struct TabData { title: string, state: string }
+component NavItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> collapsed;
+    callback clicked;
+    height: 36px;
+    border-radius: 6px;
+    background: selected ? Theme.nav-selected : (ta.has-hover ? Theme.nav-hover : transparent);
+    animate background { duration: Theme.fast; }
+    Rectangle {   // the mint bar of the chosen page
+        x: 3px; width: 3px; border-radius: 2px;
+        height: selected ? 16px : 0px;
+        y: (parent.height - self.height) / 2;
+        background: Theme.ink;
+        animate height { duration: Theme.fast; easing: ease-out; }
+    }
+    Glyph { x: 15px; text: root.glyph; color: selected ? Theme.ink : Theme.text; height: parent.height; }
+    Text {
+        x: 44px; text: root.label; color: Theme.text; font-size: 13px;
+        height: parent.height; vertical-alignment: center;
+        opacity: collapsed ? 0 : 1;
+        animate opacity { duration: Theme.fast; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Tab inherits Rectangle {
+    in property <TabData> data;
+    in property <bool> selected;
+    callback clicked;
+    callback close;
+    height: 32px;
+    border-radius: 8px;
+    background: selected ? Theme.main : (ta.has-hover ? Theme.nav-hover : transparent);
+    animate background { duration: Theme.fast; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.middle && e.kind == PointerEventKind.up) { root.close(); }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 6px; spacing: 6px;
+        Text {
+            text: root.data.title; font-size: 12px; vertical-alignment: center;
+            color: selected ? Theme.text : Theme.muted; overflow: elide; horizontal-stretch: 1;
+        }
+        if root.data.state != "": Text { text: root.data.state; font-size: 11px; color: Theme.ink; vertical-alignment: center; }
+        Rectangle {
+            width: 22px; height: 22px; y: 5px; border-radius: 5px;
+            background: x-ta.has-hover ? Theme.nav-selected : transparent;
+            opacity: (selected || ta.has-hover || x-ta.has-hover) ? 1 : 0;
+            Glyph { text: "\u{e711}"; font-size: 9px; color: Theme.muted; }
+            x-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+        }
+    }
+}
+
+component HomePage inherits VerticalLayout {
+    callback navigate(string);
+    callback open-project(string);
+    alignment: start; spacing: 0px;
+    PageTitle { text: Home.greeting; }
+    Text { text: Home.status; font-size: 13px; color: Theme.muted; }
+    Rectangle { height: 28px; }
+    door := Rectangle {
+        height: 104px; border-radius: 12px;
+        background: door-ta.has-hover ? Theme.fill-hover : Theme.fill;
+        animate background { duration: Theme.fast; }
+        HorizontalLayout {
+            padding-left: 28px; spacing: 18px;
+            Glyph { text: "\u{e710}"; font-size: 18px; color: #FFFFFF; width: 22px; }
+            VerticalLayout {
+                alignment: center; spacing: 2px;
+                Text { text: "Make new video"; font-size: 16px; font-weight: 700; color: #FFFFFF; }
+                Text { text: "From text, a Windows tip, or several at once"; font-size: 13px; color: #FFFFFF; }
+            }
+        }
+        door-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate("create"); } }
+    }
+    Rectangle { height: 24px; }
+    if Home.has-continue: Rectangle {
+        border-radius: 12px; background: Theme.card;
+        VerticalLayout {
+            padding: 16px; spacing: 12px;
+            Text { text: "Continue where you left off"; font-size: 13px; font-weight: 700; color: Theme.text; }
+            HorizontalLayout {
+                spacing: 14px; alignment: start;
+                Rectangle {
+                    width: Home.cont-tall ? 54px : 128px; height: Home.cont-tall ? 96px : 72px;
+                    border-radius: 6px; background: Theme.field; clip: true;
+                    Glyph { text: "\u{e8f1}"; color: Theme.dim; }
+                    Image { width: 100%; height: 100%; source: Home.cont-pic; image-fit: cover; }
+                }
+                VerticalLayout {
+                    alignment: center; spacing: 6px;
+                    Text { text: Home.cont-title; font-size: 13px; font-weight: 700; color: Theme.text; }
+                    Text { text: Home.cont-when; font-size: 11px; color: Theme.dim; }
+                    Rectangle { height: 4px; }
+                    HorizontalLayout { alignment: start; MainButton { text: "Open in Storyboard"; clicked => { root.open-project(Home.cont-project); } } }
+                }
+            }
+        }
+    }
+    if Home.has-news: Rectangle { height: 16px; }
+    if Home.has-news: Rectangle {
+        border-radius: 12px; background: Theme.card;
+        VerticalLayout {
+            padding: 16px; spacing: 8px;
+            HorizontalLayout {
+                Text { text: Home.news-title; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                LinkButton { text: "See all"; clicked => { News.open = true; } }
+            }
+            Text { text: Home.news-line; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+        }
+    }
+}
+
+component CreatePage inherits VerticalLayout {
+    in property <[Feature]> cards;
+    in property <[Feature]> more;
+    callback navigate(string);
+    alignment: start; spacing: 0px;
+    PageTitle { text: "Create"; }
+    Rectangle { height: 20px; }
+    grid := Rectangle {
+        property <int> cols: self.width >= 1100px ? 4 : 2;
+        property <length> gap: 30px;
+        property <length> card-w: (self.width - (cols - 1) * gap) / cols;
+        property <length> pic-h: card-w * 3 / 4;
+        property <int> lines: card-w >= 300px ? 2 : Math.ceil(700px / card-w);   // of the text under a card
+        property <length> card-h: pic-h + 54px + lines * 18px;
+        height: Math.ceil(root.cards.length / cols) * card-h;
+        for f[i] in root.cards: Rectangle {
+            x: Math.mod(i, grid.cols) * (grid.card-w + grid.gap);
+            y: Math.floor(i / grid.cols) * grid.card-h;
+            width: grid.card-w;
+            height: grid.card-h;
+            Picture { y: 0; height: grid.pic-h; source: f.pic; opacity: card-ta.has-hover ? 0.88 : 1; animate opacity { duration: Theme.fast; } }
+            Text { x: 0; y: grid.pic-h + 14px; text: f.title; font-size: 16px; font-weight: 700; color: card-ta.has-hover ? Theme.ink : Theme.text; }
+            Text { x: 0; y: grid.pic-h + 40px; width: parent.width; text: f.line; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            card-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(f.key); } }
+        }
+    }
+    Rectangle { height: 6px; }
+    Text { text: "More"; font-size: 16px; font-weight: 700; color: Theme.text; }
+    Rectangle { height: 12px; }
+    Rectangle {
+        border-radius: 12px; background: Theme.card; clip: true;
+        VerticalLayout {
+            for f[i] in root.more: Rectangle {
+                height: 57px;
+                background: row-ta.has-hover ? Theme.card-hover : transparent;
+                if i > 0: Rectangle { y: 0; x: 58px; width: parent.width - 58px; height: 1px; background: Theme.divider; }
+                Glyph { x: 22px; text: f.glyph; font-size: 17px; color: Theme.ink; }
+                Text { x: 58px; y: 10px; text: f.title; font-size: 13px; font-weight: 700; color: Theme.text; }
+                Text { x: 58px; y: 30px; text: f.line; font-size: 13px; color: Theme.muted; }
+                Glyph { x: parent.width - 34px; text: "\u{e76c}"; font-size: 11px; color: Theme.dim; }
+                row-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(f.key); } }
+            }
+        }
+    }
+}
+
+// Classic video: paste text, pick a template, make it. The text and the job belong to this tab.
+component ClassicPage inherits VerticalLayout {
+    in property <Feature> feature;
+    in property <string> back-label;
+    in-out property <string> text;
+    in property <int> template;
+    in property <int> look;
+    in property <bool> straight;
+    callback back();
+    callback edited(string);
+    callback template-picked(int);
+    callback look-picked(int);
+    callback straight-picked(bool);
+    callback make();
+    callback stop();
+    callback show-in-folder();
+    callback open-board();
+    property <bool> busy: Job.state == "running" || Job.state == "waiting";
+    alignment: start; spacing: 0px;
+    HorizontalLayout {
+        alignment: start;
+        Text {
+            text: "‹ " + root.back-label; font-size: 13px; color: Theme.ink;
+            TouchArea { mouse-cursor: pointer; clicked => { root.back(); } }
+        }
+    }
+    Rectangle { height: 18px; }
+    HorizontalLayout {
+        spacing: 24px; alignment: start;
+        Picture { width: 176px; height: 132px; source: root.feature.pic; }
+        VerticalLayout {
+            alignment: center; spacing: 8px;
+            PageTitle { text: root.feature.title; }
+            Text { text: "Paste any text. The app writes the script, finds real stock clips, makes AI pictures where no clip fits, adds cards and captions, and reads it out."; font-size: 13px; color: Theme.muted; wrap: word-wrap; max-width: 560px; }
+        }
+    }
+    Rectangle { height: 34px; }
+    form := VerticalLayout {
+        max-width: 880px;
+        alignment: start; spacing: 0px;
+        Text { text: "Your text"; font-size: 16px; font-weight: 700; color: Theme.text; }
+        Rectangle { height: 14px; }
+        Rectangle {
+            height: 190px; border-radius: 12px; background: Theme.card; clip: true;
+            border-width: input.has-focus ? 1px : 0px; border-color: Theme.ink;
+            sv := Flickable {
+                x: 14px; y: 12px; width: parent.width - 28px; height: parent.height - 24px;
+                content-height: max(input.preferred-height, self.height);
+                input := TextInput {
+                    width: sv.width; height: max(self.preferred-height, sv.height);
+                    text <=> root.text;
+                    wrap: word-wrap; single-line: false;
+                    font-size: 13px; color: Theme.text; selection-background-color: Theme.fill;
+                    selection-foreground-color: #FFFFFF;
+                    edited => { root.edited(self.text); }
+                    // keep the typing line in view
+                    cursor-position-changed(pos) => {
+                        if (pos.y + 22px > -sv.content-y + sv.height) { sv.content-y = -(pos.y + 22px - sv.height); }
+                        if (pos.y < -sv.content-y) { sv.content-y = -pos.y; }
+                    }
+                }
+            }
+            if root.text == "": Text {
+                x: 14px; y: 12px; text: "Paste an article, a tip, a story or notes, or describe your video.";
+                font-size: 13px; color: Theme.dim;
+            }
+        }
+        Rectangle { height: 26px; }
+        OwnPhotos { }
+        Rectangle { height: 34px; }
+        Text { text: "Options"; font-size: 16px; font-weight: 700; color: Theme.text; }
+        Rectangle { height: 14px; }
+        Card {
+            SettingRow { first: true; label: "Template"; Segmented { options: ["None", "Tech tip", "Story", "Top 5", "Motivation"]; selected: root.template; picked(i) => { root.template-picked(i); } } }
+            SettingRow { label: "Style"; line: "Normal, or chalk on a blackboard, or a pencil drawing"; Segmented { options: ["Normal", "Blackboard", "Drawing"]; selected: root.look; picked(i) => { root.look-picked(i); } } }
+            SettingRow { label: "Make it straight away"; line: "Skip the Storyboard and make the video at once"; Switch { label: "Make it straight away"; on: root.straight; toggled(v) => { root.straight-picked(v); } } }
+        }
+        Rectangle { height: 28px; }
+        HorizontalLayout {
+            alignment: end;
+            Rectangle {
+                width: 220px; height: 42px; border-radius: 6px;
+                background: root.busy ? Theme.nav-selected : (mk.has-hover ? Theme.fill-hover : Theme.fill);
+                Text { text: root.busy ? "Making it..." : "Make video"; font-size: 14px; font-weight: 700;
+                       color: root.busy ? Theme.dim : #FFFFFF; vertical-alignment: center; }
+                mk := TouchArea { enabled: !root.busy; mouse-cursor: root.busy ? default : pointer; clicked => { root.make(); } }
+            }
+        }
+        if Job.state != "": Rectangle { height: 24px; }
+        if Job.state != "": JobCard {
+            board-link: true;
+            stop => { root.stop(); } show-in-folder => { root.show-in-folder(); } open-board => { root.open-board(); }
+        }
+    }
+}
+
+
+export component StudioWindow inherits Window {
+    title: "AI Video Studio";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    // while a tutorial is recorded this same window is a small bar at the edge of the screen (src/bar.rs); the page
+    // behind it keeps its size, so it is as it was when the window is back
+    in property <length> kept-w;
+    in property <length> kept-h;
+    min-width: Bar.on ? 200px : 760px;
+    min-height: Bar.on ? 40px : 480px;
+    no-frame: Bar.on;
+    always-on-top: Bar.on;
+    property <length> page-w: Bar.on ? root.kept-w : root.width;
+    property <length> page-h: Bar.on ? root.kept-h : root.height;
+    background: Theme.main;
+    default-font-family: "Segoe UI";
+    forward-focus: keys;
+    property <bool> dark: Theme.dark;   // Slint's own parts (scroll bars, its logo) follow the app, not Windows
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    in property <[TabData]> tabs;
+    in property <int> current-tab;
+    in property <string> page: "home";
+    in property <string> back-label;
+    in-out property <string> update-text;
+    in property <string> update-act: "update_page";
+    in property <string> update-button: "Download";   // or "Update now", where the app can do it itself
+    in property <bool> update-busy;
+    in property <string> nav-key;   // the sidebar item that is lit: the last sidebar page this tab went through
+    in-out property <[Feature]> cards: [
+        { key: "classic", title: "Classic video", line: "Paste any text. Real stock clips, AI pictures where no clip fits, cards and captions.", pic: @image-url("../pictures/classic.jpg") },
+        { key: "story", title: "Picture story", line: "Paste a story. It is drawn picture by picture, read out, with captions.", pic: @image-url("../pictures/story.jpg") },
+        { key: "tip", title: "Windows tip", line: "Type a Windows tip. The app opens the setting and records each step.", pic: @image-url("../pictures/tip.jpg") },
+        { key: "promo", title: "Promo video", line: "A 15 to 25 second launch video for your app or website, from its screenshots.", pic: @image-url("../pictures/promo.jpg") },
+        { key: "tutorial", title: "Tutorial", line: "Show how you do something in any app. It becomes a tutorial with zooms, labels and steps.", pic: @image-url("../pictures/tutorial.jpg") },
+        { key: "whatif", title: "3D what-if", line: "Type a what-if. The facts come from Wikipedia, and it is acted out in 3D.", pic: @image-url("../pictures/whatif.jpg") },
+        { key: "explain", title: "Explain a topic", line: "Ask about anything. A 3D presenter explains it step by step on a whiteboard.", pic: @image-url("../pictures/explain.jpg") },
+    ];
+    in-out property <[Feature]> more: [
+        { key: "several", title: "Several at once", line: "Paste several texts and make a video of each, one after another", glyph: "\u{e8fd}" },
+        { key: "myvoice", title: "My voice", line: "Record six sentences, and your videos are read in a voice like yours", glyph: "\u{e720}" },
+        { key: "aipics", title: "AI pictures", line: "Pictures made on your PC for the scenes no stock clip can show", glyph: "\u{eb9f}" },
+        { key: "writer", title: "Smart writer", line: "Writes the script from your text, offline: nothing is sent anywhere", glyph: "\u{e70f}" },
+        { key: "both", title: "Both shapes at once", line: "The same video as a Short and as a YouTube video, from the Storyboard", glyph: "\u{e740}" },
+    ];
+    in-out property <bool> collapsed: false;
+    callback navigate(string);
+    callback back();
+    callback new-tab();
+    callback close-tab(int);
+    callback select-tab(int);
+    in-out property <string> classic-text;
+    in property <int> classic-template;
+    in property <int> classic-look;
+    in property <bool> classic-straight;
+    callback classic-edited(string);
+    callback template-picked(int);
+    callback look-picked(int);
+    callback straight-picked(bool);
+    callback make-classic();
+    callback stop-job();
+    callback show-in-folder();
+    callback open-project(string);
+    callback open-made();
+    callback escape() -> bool;
+    callback key-used();                 // any key, anywhere: nothing opens by itself while somebody types
+    public function copy-text(t: string) { clip.text = t; clip.select-all(); clip.copy(); clip.text = ""; }
+    clip := TextInput { x: 0; y: 0; width: 1px; height: 1px; opacity: 0; single-line: false; }
+    // the setup guide and the tour have the window for themselves
+    property <bool> alone: root.page == "welcome" || root.page == "tour";
+    property <length> side: root.alone ? 0px : root.collapsed ? 50px : 175px;
+    public function focus-page() { keys.focus(); }   // no box has the cursor any more: Ctrl+Z is the page's again
+
+    keys := FocusScope {
+        x: 0; y: 0; width: root.page-w; height: root.page-h; visible: !Bar.on;
+        capture-key-pressed(e) => { root.key-used(); reject }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { return root.escape() ? accept : reject; }
+            if (root.page == "board" && e.modifiers.control && (e.text == "z" || e.text == "Z")) { Board.undo(e.modifiers.shift); return accept; }
+            if (root.page == "board" && e.modifiers.control && (e.text == "y" || e.text == "Y")) { Board.undo(true); return accept; }
+            if (root.page == "thumbedit" && e.modifiers.control && (e.text == "z" || e.text == "Z")) { Thumb.act(e.modifiers.shift ? "redo" : "undo"); return accept; }
+            if (root.page == "thumbedit" && e.modifiers.control && (e.text == "y" || e.text == "Y")) { Thumb.act("redo"); return accept; }
+            if (((root.page == "board" && Board.view == "scenes" && Board.tab == 2) || root.page == "thumbedit") && !e.modifiers.alt && !e.modifiers.control) {
+                if (e.text == Key.LeftArrow) { Thumb.nudge(e.modifiers.shift ? -20 : -4, 0); return accept; }
+                if (e.text == Key.RightArrow) { Thumb.nudge(e.modifiers.shift ? 20 : 4, 0); return accept; }
+                if (e.text == Key.UpArrow) { Thumb.nudge(0, e.modifiers.shift ? -20 : -4); return accept; }
+                if (e.text == Key.DownArrow) { Thumb.nudge(0, e.modifiers.shift ? 20 : 4); return accept; }
+                if (e.text == Key.Delete) { Thumb.act("delete"); return accept; }
+            }
+            if (e.modifiers.control && e.text == Key.Tab) {
+                root.select-tab(Math.mod(root.current-tab + (e.modifiers.shift ? root.tabs.length - 1 : 1), root.tabs.length));
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "t" || e.text == "T")) { root.new-tab(); return accept; }
+            if (e.modifiers.control && (e.text == "w" || e.text == "W")) { root.close-tab(root.current-tab); return accept; }
+            if (e.modifiers.alt && e.text == Key.LeftArrow) { root.back(); return accept; }
+            reject
+        }
+
+        HorizontalLayout {
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            // -- the sidebar --------------------------------------------------------------
+            Rectangle {
+                width: root.side;
+                animate width { duration: 200ms; easing: ease-in-out; }
+                background: Theme.sidebar;
+                clip: true;
+                VerticalLayout {
+                    padding: 6px; padding-top: 10px; spacing: 2px;
+                    HorizontalLayout {
+                        alignment: start; padding-bottom: 8px;
+                        Rectangle {
+                            width: 38px; height: 34px; border-radius: 6px;
+                            background: menu-ta.has-hover ? Theme.nav-hover : transparent;
+                            Glyph { text: "\u{e700}"; color: Theme.text; }
+                            menu-ta := TouchArea { mouse-cursor: pointer; clicked => { root.collapsed = !root.collapsed; } }
+                        }
+                    }
+                    for n in [
+                        { key: "home", glyph: "\u{e80f}", label: "Home" },
+                        { key: "create", glyph: "\u{e710}", label: "Create" },
+                        { key: "dashboard", glyph: "\u{e9d2}", label: "Dashboard" },
+                        { key: "projects", glyph: "\u{e8f1}", label: "My videos" },
+                        { key: "thumbs", glyph: "\u{eb9f}", label: "Thumbnails" },
+                        { key: "photo", glyph: "\u{e70f}", label: "Image editor" },
+                        { key: "board", glyph: "\u{e8fd}", label: "Storyboard" },
+                    ]: NavItem {
+                        glyph: n.glyph; label: n.label; collapsed: root.collapsed;
+                        selected: root.nav-key == n.key;
+                        clicked => { root.navigate(n.key); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    NavItem { glyph: "\u{e713}"; label: "Settings"; collapsed: root.collapsed; selected: root.nav-key == "settings"; clicked => { root.navigate("settings"); } }
+                    Rectangle { height: 10px; }
+                }
+            }
+
+            VerticalLayout {
+                // -- the tabs: each one is a piece of work with its own back history ------
+                bar := Rectangle {
+                    height: 42px;
+                    background: Theme.sidebar;
+                    // placed by hand (not a layout) so the tab widths can follow the bar's width
+                    property <length> tab-w: Math.min(200px, (self.width - 60px) / root.tabs.length);
+                    for t[i] in root.tabs: Tab {
+                        x: 6px + i * (bar.tab-w + 2px); y: 6px; width: bar.tab-w;
+                        data: t; selected: i == root.current-tab;
+                        clicked => { root.select-tab(i); }
+                        close => { root.close-tab(i); }
+                    }
+                    Rectangle {
+                        x: 6px + root.tabs.length * (bar.tab-w + 2px); y: 6px;
+                        width: 32px; height: 32px; border-radius: 8px;
+                        background: plus-ta.has-hover ? Theme.nav-hover : transparent;
+                        Glyph { text: "\u{e710}"; font-size: 12px; color: Theme.muted; }
+                        plus-ta := TouchArea { mouse-cursor: pointer; clicked => { root.new-tab(); } }
+                    }
+                }
+
+                // a newer version is there (the check at the start, or the one asked for)
+                if root.update-text != "": Rectangle {
+                    height: 46px; background: Theme.card;
+                    HorizontalLayout {
+                        padding-left: 26px; padding-right: 18px; spacing: 12px;
+                        Text { text: root.update-text; font-size: 13px; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        if !root.update-busy: VerticalLayout { alignment: center; MainButton { text: root.update-button; clicked => { Prefs.act(root.update-act); } } }
+                        VerticalLayout { alignment: center; QuietButton { text: root.update-busy ? "Cancel" : "Later"; clicked => { if (root.update-busy) { Prefs.act("update_stop"); } else { root.update-text = ""; } } } }
+                    }
+                }
+                // -- the page -------------------------------------------------------------
+                if root.page == "projects": VideosPage { vertical-stretch: 1; room-w: root.page-w - root.side; }
+                if root.page == "dashboard": DashboardPage { vertical-stretch: 1; room-w: root.page-w - root.side; }
+                if root.page == "settings": SettingsPage { vertical-stretch: 1; room-w: root.page-w - root.side; }
+                if root.page == "thumbs": ThumbsPage { vertical-stretch: 1; room-w: root.page-w - root.side; }
+                if root.page == "thumbedit": DeskPage { vertical-stretch: 1; room: root.page-h; back => { root.back(); } }
+                if root.page == "photo": PhotoPage { vertical-stretch: 1; room-w: root.page-w - root.side; }
+                if root.page == "board": BoardPage {
+                    room: root.page-h;
+                    stop => { root.stop-job(); }
+                    show-in-folder => { root.show-in-folder(); }
+                }
+                if root.page != "board" && root.page != "projects" && root.page != "dashboard" && root.page != "settings" && root.page != "thumbs" && root.page != "thumbedit" && root.page != "photo": sv := ScrollView {
+                    property <string> shown: root.page + root.current-tab;
+                    changed shown => { self.content-y = 0; }   // another page starts at its top
+                    // the job's card comes under the button that was pressed: move it into view, once it is laid out
+                    property <int> job: Job.news;
+                    property <length> end: min(0px, self.visible-height - self.content-height);
+                    property <bool> near-end;
+                    changed job => { self.near-end = self.content-y < self.end + 400px; to-card.running = true; }
+                    property <int> told: Tut.news;
+                    changed told => { to-end.running = true; }
+                    to-end := Timer { interval: 60ms; running: false; triggered => { self.running = false; sv.content-y = sv.end; } }
+                    to-card := Timer { interval: 60ms; running: false; triggered => { self.running = false; if (sv.near-end) { sv.content-y = max(sv.end, sv.content-y - 330px); } } }
+                    VerticalLayout {
+                        padding-left: 26px; padding-right: 30px; padding-top: 22px; padding-bottom: 30px;
+                        alignment: start;
+                        if root.page == "classic": ClassicPage {
+                            feature: root.cards[0]; back-label: root.back-label;
+                            text <=> root.classic-text; template: root.classic-template; look: root.classic-look; straight: root.classic-straight;
+                            back => { root.back(); }
+                            edited(t) => { root.classic-edited(t); }
+                            template-picked(i) => { root.template-picked(i); }
+                            look-picked(i) => { root.look-picked(i); }
+                            straight-picked(v) => { root.straight-picked(v); }
+                            make => { root.make-classic(); }
+                            stop => { root.stop-job(); }
+                            show-in-folder => { root.show-in-folder(); }
+                            open-board => { root.open-made(); }
+                        }
+                        if root.page == "story": StoryPage {
+                            room-w: root.page-w - root.side; pic: root.cards[1].pic; back-label: root.back-label; back => { root.back(); }
+                            navigate(k) => { root.navigate(k); } stop => { root.stop-job(); } show-in-folder => { root.show-in-folder(); } open-made => { root.open-made(); }
+                        }
+                        if root.page == "several": SeveralPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } stop => { root.stop-job(); } }
+                        if root.page == "promo": PromoPage {
+                            room-w: root.page-w - root.side; pic: root.cards[3].pic; back-label: root.back-label; back => { root.back(); }
+                            stop => { root.stop-job(); } show-in-folder => { root.show-in-folder(); }
+                        }
+                        if root.page == "whatif" || root.page == "explain": TopicPage {
+                            explain: root.page == "explain"; pic: self.explain ? root.cards[6].pic : root.cards[5].pic;
+                            room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); }
+                            stop => { root.stop-job(); } show-in-folder => { root.show-in-folder(); }
+                        }
+                        if root.page == "tutorial": TutorialPage {
+                            room-w: root.page-w - root.side; pic: root.cards[4].pic; back-label: root.back-label; back => { root.back(); }
+                            stop => { root.stop-job(); } show-in-folder => { root.show-in-folder(); }
+                        }
+                        if root.page == "home": HomePage { navigate(k) => { root.navigate(k); } open-project(p) => { root.open-project(p); } }
+                        if root.page == "create": CreatePage { cards: root.cards; more: root.more; navigate(k) => { root.navigate(k); } }
+                        if root.page == "questions": QuestionsPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "script": ScriptPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "result": ResultPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "copy": CopyPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "translate": TranslatePage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "myvoice": VoicePage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "tip": TipPage { room-w: root.page-w - root.side; pic: root.cards[2].pic; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "report": ReportPage { room-w: root.page-w - root.side; back-label: root.back-label; back => { root.back(); } }
+                        if root.page == "welcome": WelcomePage { room-w: root.page-w; room-h: root.page-h - 42px; }
+                        if root.page == "tour": TourPage { room-w: root.page-w; room-h: root.page-h - 42px; }
+                    }
+                }
+            }
+        }
+    }
+    Overlays { visible: !Bar.on; }
+    if Bar.on: BarView { }
+}

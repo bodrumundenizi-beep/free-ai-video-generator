@@ -94,6 +94,9 @@ class Wiki:
                                  {"title": n, "pageprops": {"disambiguation": ""}} if n == "Never" else
                                  {"title": n, "missing": ""})
             answer = {"query": {"pages": pages, "redirects": redirects}}
+        elif params.get("exintro"):   # 5.8: all the introductions in one request
+            answer = {"query": {"pages": {str(i): {"title": t, "extract": self.PAGES.get(t, "")}
+                                          for i, t in enumerate(params["titles"].split("|"))}}}
         else:
             answer = {"query": {"pages": {"1": {"extract": self.PAGES.get(params["titles"], "")}}}}
         return type("R", (), {"json": lambda self: answer})()
@@ -132,3 +135,73 @@ def test_the_facts_a_long_what_if_already_used_are_not_given_again():
     first, _ = webfacts.whatif_facts("What if lightning never existed?", Wiki(), suggested=["Lightning"])
     again, _ = webfacts.whatif_facts("What if lightning never existed?", Wiki(), suggested=["Lightning"], skip=first[:1])
     assert again == first[1:]
+
+
+class ElevatorWiki:
+    """The school PC's case: the writer named "Elevator" and "Elevator Game" (a ritual)."""
+    PAGES = {
+        "Elevator": "An elevator is a machine that moves people between floors of a building. "
+                    + " ".join(f"Elevator fact {n} says the cable holds the car between floors safely." for n in range(10)),
+        "Elevator Game": "The Elevator Game is a ritual and urban legend about riding an elevator between floors. "
+                         "Players press the floor buttons in order because the game says so.",
+        "Floor": "A floor is the bottom surface of a room or vehicle.",
+        "Elevator emergency brake": "An elevator emergency brake stops the car between floors when the cable fails. "
+                                    "Trapped riders can die if they climb out, because the car may move.",
+    }
+
+    def __init__(self, fail=()):
+        self.asked, self.fail = [], fail
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        kind = ("search" if params.get("list") else "named" if params.get("prop") == "pageprops"
+                else "intro" if params.get("exintro") else "extract")
+        self.asked.append((kind, params.get("srsearch") or params.get("titles")))
+        if kind in self.fail:
+            raise requests.ConnectionError()
+        if kind == "search":
+            answer = {"query": {"search": [{"title": "Elevator emergency brake"}, {"title": "Elevator (film)"}]}}
+        elif kind == "named":
+            answer = {"query": {"pages": {str(i): ({"title": n} if n in self.PAGES else {"title": n, "missing": ""})
+                                          for i, n in enumerate(params["titles"].split("|"))}}}
+        elif kind == "intro":
+            answer = {"query": {"pages": {str(i): {"title": t, "extract": self.PAGES.get(t, "")}
+                                          for i, t in enumerate(params["titles"].split("|"))}}}
+        else:
+            answer = {"query": {"pages": {"1": {"extract": self.PAGES.get(params["titles"], "")}}}}
+        return type("R", (), {"json": lambda self: answer})()
+
+
+Q = "What if an elevator stopped between 2 floors?"
+
+
+def test_the_elevator_game_is_left_out_and_a_safety_page_is_read():
+    wiki = ElevatorWiki()
+    facts, pages = webfacts.whatif_facts(Q, wiki, suggested=["Elevator", "Elevator Game"])
+    read = [t for kind, t in wiki.asked if kind == "extract"]
+    assert "Elevator emergency brake" in read and "Elevator Game" not in read and "Elevator (film)" not in read
+    assert "Elevator emergency brake" in pages and not any("ritual" in f for f in facts)
+    assert isinstance(facts, list) and isinstance(pages, list) and len(facts) <= webfacts.WHATIF_FACTS
+    assert len(wiki.asked) <= 10
+    # the search always runs, and the introductions are checked in one request before any page is read
+    assert [k for k, _ in wiki.asked][:3] == ["named", "search", "intro"]
+
+
+def test_a_page_named_after_one_of_the_idea_s_nouns_needs_more_of_the_idea_than_its_name():
+    wiki = ElevatorWiki()
+    webfacts.whatif_facts(Q, wiki)   # "Floor" is a real page, but about floors, not this idea
+    read = [t for kind, t in wiki.asked if kind == "extract"]
+    assert "Elevator" in read and "Floor" not in read
+
+
+def test_a_failed_extra_request_keeps_what_already_worked():
+    for fail in (("search",), ("intro",), ("named",)):
+        facts, pages = webfacts.whatif_facts(Q, ElevatorWiki(fail=fail), suggested=["Elevator"])
+        assert facts and pages, fail
+    assert webfacts.whatif_facts(Q, ElevatorWiki(fail=("extract",)), suggested=["Elevator"]) == ([], [])
+
+
+def test_the_second_search_uses_the_idea_s_nouns_when_few_pages_fit():
+    wiki = ElevatorWiki(fail=("named",))   # only the search is left: one page, so a second search
+    webfacts.whatif_facts(Q, wiki)
+    searches = [t for kind, t in wiki.asked if kind == "search"]
+    assert len(searches) == 2 and searches[1] == "elevator OR floors"

@@ -217,9 +217,11 @@ def _espeak(text: str, language: str = "en-us") -> str:
              "--path", os.path.dirname(exe), "--stdin"],
             # Without the newline espeak-ng drops the end of the last word.
             input=(text + "\n").encode("utf-8"), capture_output=True, timeout=30,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise VoiceError(f"The voice's pronunciation program could not run ({exc}).") from exc
+    if result.returncode != 0:   # else its empty output became a voice that says nothing
+        raise VoiceError(f"The voice's pronunciation program could not run (exit code {result.returncode}).")
     return " ".join(result.stdout.decode("utf-8", "replace").split())
 
 

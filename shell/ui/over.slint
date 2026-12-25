@@ -1,0 +1,401 @@
+// What opens over a page, always inside the window: a menu, a question, the panel for choosing a file
+import { Theme, Glyph, QuietButton, BigButton, LinkButton, Segmented, Field, TextBox, SidePanel } from "base.slint";
+import { Looks, LooksPanel } from "whatif.slint";
+
+export struct MenuItem { key: string, glyph: string, text: string, line: string, swatch: color, has-swatch: bool,
+                         checked: bool, danger: bool, line-before: bool, off: bool, pic: image, has-pic: bool }
+
+export global Menu {
+    in-out property <bool> open;
+    in property <length> x;          // its top right corner is put here, then kept inside the window
+    in property <length> y;
+    in property <length> width: 260px;
+    in property <[MenuItem]> items;
+    in property <int> dividers;
+    callback picked(string);
+}
+
+// a card in the middle: a question, or a problem to read (src/over.rs puts it up)
+export global Ask {
+    in-out property <bool> open;
+    in property <string> title;
+    in property <string> text;
+    in property <string> yes;
+    in property <string> no;         // "" = only the one button
+    in property <bool> danger;       // what yes does can't be undone: red
+    in property <bool> bad;          // a problem: the red mark
+    in property <string> copies;     // lines to copy, shown in a box; yes copies them
+    in property <bool> reports;      // "Report it"
+    callback answered(bool);
+    callback report();
+}
+
+// something is done (or went wrong) elsewhere: a strip at the top, gone by itself after a few seconds
+export global Strip {
+    in-out property <bool> open;
+    in property <bool> good;
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    callback act();
+}
+
+// what a job asks in the middle of its work: a slow PC, or clips that may not fit
+export struct NeedOption { text: string, line: string }
+export struct NeedClip { head: string, line: string, shows: string, pic: image, has-pic: bool, next: int }
+export global Need {
+    in property <bool> open;
+    in property <string> kind;       // "slow" or "clips"
+    in property <string> title;
+    in property <string> text;
+    in property <[NeedOption]> options;
+    in property <int> picked;
+    in property <[NeedClip]> clips;
+    callback pick(int);
+    callback next(int, int);
+    callback done();
+    callback cancel();
+    callback hide();
+}
+
+export global News {
+    in-out property <bool> open;
+    callback read(bool);             // true: don't show it after an update again
+}
+
+export struct TipGroup { name: string, tips: [string] }
+export global Tips {
+    in-out property <bool> open;
+    in-out property <string> query;
+    in property <int> count;
+    in property <[TipGroup]> groups;
+    callback search(string);
+    callback picked(string);
+}
+
+export struct FileItem { name: string, path: string, pic: image, has-pic: bool, on: bool }
+
+export global Files {
+    in-out property <bool> open;
+    in property <string> kind;       // "pictures", "scripts", "music", or folders only: "folder", "save" (with a name)
+    in property <string> title;
+    in-out property <string> name;   // the file name typed ("save")
+    in property <string> name-hint;
+    in property <string> done;       // the button for "folder" and "save"
+    callback chosen(string, string); // the folder and the name
+    in property <string> path;
+    in property <string> up;
+    in property <string> note;
+    in property <[FileItem]> places;
+    in property <[FileItem]> folders;
+    in property <[FileItem]> files;
+    in property <bool> many;         // pictures: several can be ticked, and the button adds them
+    in property <int> ticked;
+    callback go(string);
+    callback picked(string);
+    callback tick(int);
+    callback add-ticked();
+}
+
+component MenuPanel inherits Rectangle {
+    property <length> row-h: 32px;
+    property <length> full: Menu.items.length * row-h + Menu.dividers * 9px + 16px;
+    property <length> wanted: min(full, min(440px, root.height - 24px));
+    TouchArea { clicked => { Menu.open = false; } scroll-event(e) => { accept } }
+    Rectangle {
+        x: clamp(Menu.x - self.width, 12px, root.width - self.width - 12px);
+        y: Menu.y + root.wanted > root.height - 12px ? max(12px, min(Menu.y - root.wanted - 34px, root.height - root.wanted - 12px)) : Menu.y;
+        width: Menu.width; height: root.wanted;
+        border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.field-border;
+        drop-shadow-blur: 24px; drop-shadow-color: #00000066; drop-shadow-offset-y: 6px;
+        TouchArea { }
+        list := Flickable {
+            x: 1px; y: 8px; width: parent.width - 2px; height: parent.height - 16px;
+            content-height: root.full - 16px;
+            VerticalLayout {
+                alignment: start;
+                for item in Menu.items: VerticalLayout {
+                    if item.line-before: Rectangle { height: 9px; Rectangle { height: 1px; width: parent.width - 24px; background: Theme.divider; } }
+                    Rectangle {
+                        height: root.row-h;
+                        accessible-role: button;
+                        accessible-label: item.text;
+                        opacity: item.off ? 0.4 : 1;
+                        accessible-action-default => { Menu.open = false; Menu.picked(item.key); }
+                        Rectangle { width: parent.width - 12px; border-radius: 6px; background: row-ta.has-hover ? Theme.card-hover : transparent; }
+                        if item.has-swatch: Rectangle { x: 18px; width: 16px; height: 16px; border-radius: 8px; background: item.swatch; border-width: 1px; border-color: Theme.field-border; }
+                        if item.has-pic: Image { x: 17px; width: 18px; height: 18px; source: item.pic; }
+                        if !item.has-swatch && !item.has-pic: Glyph { x: 18px; width: 18px; text: item.checked && item.glyph == "" ? "\u{e73e}" : item.glyph; font-size: 14px; color: item.danger ? Theme.red : Theme.ink; }
+                        Text { x: 48px; width: parent.width - (item.checked && (item.has-swatch || item.has-pic) ? 88px : 60px); height: 100%; text: item.text; font-size: 13px; overflow: elide; vertical-alignment: center;
+                               color: item.danger ? Theme.red : Theme.text; font-weight: item.checked ? 700 : 400; }
+                        if item.checked && (item.has-swatch || item.has-pic): Glyph { x: parent.width - 32px; text: "\u{e73e}"; font-size: 12px; color: Theme.ink; }
+                        row-ta := TouchArea { enabled: !item.off; mouse-cursor: item.off ? default : pointer; clicked => { Menu.open = false; Menu.picked(item.key); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component QuietBig inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    width: label.preferred-width + 40px; height: 40px; border-radius: 10px; background: ta.has-hover ? Theme.card-hover : Theme.field;
+    accessible-role: button; accessible-label: root.text; accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; font-size: 14px; color: Theme.text; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component AskCard inherits Rectangle {
+    background: #000000A0;
+    TouchArea { scroll-event(e) => { accept } }
+    Rectangle {
+        width: min(470px, root.width - 48px); height: box.preferred-height; border-radius: 16px; background: Theme.card;
+        border-width: 1px; border-color: Theme.field-border;
+        drop-shadow-blur: 32px; drop-shadow-color: #00000080; drop-shadow-offset-y: 8px;
+        accessible-role: groupbox; accessible-label: Ask.title;
+        box := VerticalLayout {
+            padding: 28px; spacing: 0px;
+            HorizontalLayout { alignment: start; Rectangle {
+                width: 46px; height: 46px; border-radius: 23px; background: Ask.bad || Ask.danger ? Theme.red : Theme.fill;
+                Text { text: Ask.bad || Ask.danger ? "!" : Ask.copies != "" ? "i" : "?"; font-size: 21px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; horizontal-alignment: center; } } }
+            Rectangle { height: 16px; }
+            Text { text: Ask.title; font-size: 18px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+            Rectangle { height: 8px; }
+            Text { text: Ask.text; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            if Ask.copies != "": Rectangle { height: 14px; }
+            if Ask.copies != "": TextBox { height: 110px; boxed: true; mono: true; read-only: true; text: Ask.copies; hint: "The lines to copy"; }
+            Rectangle { height: 24px; }
+            HorizontalLayout {
+                alignment: end; spacing: 10px;
+                if Ask.reports: QuietBig { text: "Report it"; clicked => { Ask.open = false; Ask.report(); } }
+                if Ask.no != "": QuietBig { text: Ask.no; clicked => { Ask.open = false; Ask.answered(false); } }
+                BigButton { width: max(120px, yes-w.preferred-width + 44px); height: 40px; text: Ask.yes; danger: Ask.danger; clicked => { Ask.open = false; Ask.answered(true); } }
+            }
+        }
+        yes-w := Text { visible: false; text: Ask.yes; font-size: 14px; font-weight: 700; }
+    }
+}
+
+component StripCard inherits Rectangle {
+    height: 62px; border-radius: 14px;
+    background: Strip.good ? Theme.fill : Theme.red;
+    drop-shadow-blur: 24px; drop-shadow-color: #00000066; drop-shadow-offset-y: 6px;
+    accessible-role: groupbox; accessible-label: Strip.title;
+    TouchArea { }
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 12px; spacing: 16px;
+        VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle { width: 34px; height: 34px; border-radius: 17px; background: #FFFFFF;
+            if Strip.good && Strip.action != "Answer": Glyph { text: "\u{e73e}"; font-size: 15px; color: #00644D; }
+            if !Strip.good || Strip.action == "Answer": Text { text: Strip.good ? "?" : "!"; font-size: 17px; font-weight: 700; color: Strip.good ? #00644D : #C42B1C; vertical-alignment: center; } } }
+        VerticalLayout { alignment: center; spacing: 2px; horizontal-stretch: 1; min-width: 40px;
+            Text { text: Strip.title; font-size: 14px; font-weight: 700; color: #FFFFFF; overflow: elide; }
+            if Strip.text != "": Text { text: Strip.text; font-size: 13px; color: #FFFFFF; overflow: elide; } }
+        if Strip.action != "": VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle {
+            width: act.preferred-width + 32px; height: 34px; border-radius: 8px; background: act-ta.has-hover ? #FFFFFFE0 : #FFFFFF;
+            accessible-role: button; accessible-label: Strip.action; accessible-action-default => { Strip.open = false; Strip.act(); }
+            act := Text { text: Strip.action; font-size: 13px; font-weight: 700; color: Strip.good ? #00644D : #C42B1C; vertical-alignment: center; }
+            act-ta := TouchArea { mouse-cursor: pointer; clicked => { Strip.open = false; Strip.act(); } } } }
+        VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle {
+            width: 34px; height: 34px; border-radius: 8px; background: x-ta.has-hover ? #FFFFFF30 : transparent;
+            accessible-role: button; accessible-label: "Close"; accessible-action-default => { Strip.open = false; }
+            Glyph { text: "\u{e711}"; font-size: 12px; color: #FFFFFF; }
+            x-ta := TouchArea { mouse-cursor: pointer; clicked => { Strip.open = false; } } } }
+    }
+}
+
+component NeedPanel inherits SidePanel {
+    title: Need.title; line: Need.text;
+    close => { Need.hide(); }
+    Flickable {
+        vertical-stretch: 1;
+        content-height: max(self.height, list.preferred-height);
+        list := VerticalLayout {
+            alignment: start; spacing: 12px;
+            if Need.kind == "slow": Rectangle {
+                border-radius: 12px; background: Theme.card; clip: true;
+                VerticalLayout { for o[i] in Need.options: Rectangle {
+                    height: 63px; background: o-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: radio-button; accessible-label: o.text; accessible-checked: i == Need.picked; accessible-action-default => { Need.pick(i); }
+                    if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+                    VerticalLayout { padding-left: 18px; padding-right: 52px; alignment: center; spacing: 4px;
+                        Text { text: o.text; font-size: 13px; font-weight: i == Need.picked ? 700 : 400; color: Theme.text; overflow: elide; }
+                        Text { text: o.line; font-size: 12px; color: Theme.dim; overflow: elide; } }
+                    if i == Need.picked: Glyph { x: parent.width - 34px; text: "\u{e73e}"; font-size: 14px; color: Theme.ink; }
+                    o-ta := TouchArea { mouse-cursor: pointer; clicked => { Need.pick(i); } }
+                } }
+            }
+            if Need.kind == "clips": VerticalLayout { spacing: 12px; for c[i] in Need.clips: Rectangle {
+                height: 158px; border-radius: 12px; background: Theme.card;
+                HorizontalLayout {
+                    padding: 14px; spacing: 16px;
+                    Rectangle { width: 74px; height: 130px; border-radius: 8px; clip: true; background: Theme.field; horizontal-stretch: 0;
+                        if !c.has-pic: Glyph { text: "\u{e714}"; font-size: 16px; color: Theme.dim; }
+                        Image { width: 100%; height: 100%; source: c.pic; image-fit: cover; } }
+                    VerticalLayout { alignment: center; spacing: 5px; horizontal-stretch: 1; min-width: 40px;
+                        Text { text: c.head; font-size: 12px; color: Theme.dim; }
+                        Text { text: c.line; font-size: 13px; color: Theme.text; wrap: word-wrap; max-height: 36px; overflow: elide; }
+                        Text { text: c.shows; font-size: 12px; color: Theme.dim; overflow: elide; }
+                        Rectangle { height: 3px; }
+                        HorizontalLayout { alignment: start; Segmented { options: ["Use this", "Try the next clip"]; selected: c.next; picked(n) => { Need.next(i, n); } } }
+                    }
+                }
+            } }
+        }
+    }
+    HorizontalLayout { alignment: end; spacing: 22px;
+        VerticalLayout { alignment: center; LinkButton { text: Need.kind == "clips" ? "Cancel video" : "Cancel"; clicked => { Need.cancel(); } } }
+        BigButton { width: Need.kind == "clips" ? 170px : 200px; text: Need.kind == "clips" ? "Make the video" : Need.picked == 0 ? Need.options[0].text : "Make the video"; clicked => { Need.done(); } }
+    }
+}
+
+component NewsPanel inherits SidePanel {
+    title: "What's new in 5.8"; line: "The whole app is new, and it can explain things now.";
+    close => { News.open = false; News.read(false); }
+    Flickable {
+        vertical-stretch: 1;
+        content-height: max(self.height, words.preferred-height);
+        words := VerticalLayout {
+            alignment: start; spacing: 22px; padding-top: 8px;
+            for n in [
+                { glyph: "\u{e82f}", title: "Explain a topic", line: "Ask about anything: a 3D presenter explains it step by step on a whiteboard, from facts on Wikipedia and Wiktionary." },
+                { glyph: "\u{e909}", title: "85 real places", line: "3D videos happen in photo places now: a beach, a train station, a café, a volcano. Pick one, or let the app pick." },
+                { glyph: "\u{e8a9}", title: "A cleaner app", line: "Create shows everything the app makes. Every feature is a page in the one window, in tabs, and nothing opens over your screen." },
+                { glyph: "\u{ec4a}", title: "Smoother", line: "The app is drawn by a new, faster engine. It opens at once and stays smooth while a video is made." },
+            ]: HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout { alignment: start; horizontal-stretch: 0; Rectangle { width: 40px; height: 40px; border-radius: 10px; background: Theme.card; Glyph { text: n.glyph; font-size: 17px; color: Theme.ink; } } }
+                VerticalLayout { alignment: start; spacing: 5px; horizontal-stretch: 1; min-width: 40px;
+                    Text { text: n.title; font-size: 14px; font-weight: 700; color: Theme.text; }
+                    Text { text: n.line; font-size: 13px; color: Theme.muted; wrap: word-wrap; } }
+            }
+        }
+    }
+    HorizontalLayout { alignment: end; spacing: 22px;
+        VerticalLayout { alignment: center; LinkButton { text: "Don't show again"; clicked => { News.open = false; News.read(true); } } }
+        BigButton { width: 140px; text: "Got it"; clicked => { News.open = false; News.read(false); } }
+    }
+}
+
+component TipsPanel inherits SidePanel {
+    title: "Ready-made tips"; line: Tips.query == "" ? Tips.count + " tips for Windows. Pick one and it goes into the box." : Tips.count == 0 ? "No tip has these words. Close this and type your own." : Tips.count + " found";
+    close => { Tips.open = false; }
+    Field { text <=> Tips.query; hint: "Search tips"; edited(t) => { Tips.search(t); }  }
+    Flickable {
+        vertical-stretch: 1;
+        content-height: max(self.height, groups.preferred-height);
+        groups := VerticalLayout {
+            alignment: start; spacing: 10px;
+            for g in Tips.groups: VerticalLayout {
+                spacing: 8px; padding-top: 6px;
+                Text { text: g.name; font-size: 13px; font-weight: 700; color: Theme.muted; }
+                Rectangle { border-radius: 12px; background: Theme.card; clip: true; VerticalLayout { for t[i] in g.tips: Rectangle {
+                    height: 41px; background: t-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: button; accessible-label: t; accessible-action-default => { Tips.open = false; Tips.picked(t); }
+                    if i > 0: Rectangle { x: 16px; y: 0; width: parent.width - 16px; height: 1px; background: Theme.divider; }
+                    Text { x: 16px; width: parent.width - 32px; height: 100%; text: t; font-size: 13px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    t-ta := TouchArea { mouse-cursor: pointer; clicked => { Tips.open = false; Tips.picked(t); } }
+                } } }
+            }
+        }
+    }
+}
+
+component FilesPanel inherits Rectangle {
+    background: #00000060;
+    TouchArea { clicked => { Files.open = false; } scroll-event(e) => { accept } }
+    panel := Rectangle {
+        x: parent.width - self.width - 12px; y: 12px;
+        width: min(520px, parent.width - 24px); height: parent.height - 24px;
+        border-radius: 16px; background: Theme.main; border-width: 1px; border-color: Theme.field-border; clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding: 20px; spacing: 12px;
+            HorizontalLayout {
+                Text { text: Files.title; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle {
+                    width: 32px; height: 32px; border-radius: 8px; background: x-ta.has-hover ? Theme.card-hover : transparent;
+                    Glyph { text: "\u{e711}"; font-size: 12px; color: Theme.muted; }
+                    x-ta := TouchArea { mouse-cursor: pointer; clicked => { Files.open = false; } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px; alignment: start;
+                for p in Files.places: Rectangle {
+                    height: 30px; width: name.preferred-width + 22px; border-radius: 8px;
+                    background: p.path == Files.path ? Theme.seg-pill : (p-ta.has-hover ? Theme.card-hover : Theme.card);
+                    name := Text { text: p.name; font-size: 12px; color: p.path == Files.path ? Theme.ink : Theme.text; vertical-alignment: center; }
+                    p-ta := TouchArea { mouse-cursor: pointer; clicked => { Files.go(p.path); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                LinkButton { glyph: "\u{e74a}"; text: "Up"; enabled: Files.up != ""; clicked => { Files.go(Files.up); } }
+                Text { text: Files.path; font-size: 12px; color: Theme.dim; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            }
+            if Files.note != "": Text { text: Files.note; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+            view := Flickable {
+                vertical-stretch: 1;
+                property <int> cols: 3;
+                property <length> cell: (self.width - 20px) / 3;
+                property <length> cell-h: cell * 3 / 4 + 28px;
+                property <length> folders-h: Files.folders.length * 38px + (Files.folders.length > 0 ? 12px : 0px);
+                content-height: max(self.height, folders-h + (Files.kind != "pictures" ? Files.files.length * 38px : Math.ceil(Files.files.length / cols) * cell-h));
+                for f[i] in Files.folders: Rectangle {
+                    y: i * 38px; height: 36px; border-radius: 8px; background: f-ta.has-hover ? Theme.card-hover : transparent;
+                    Glyph { x: 10px; text: "\u{e8b7}"; font-size: 15px; color: Theme.ink; }
+                    Text { x: 38px; width: parent.width - 48px; text: f.name; font-size: 13px; color: Theme.text; overflow: elide; height: 100%; vertical-alignment: center; }
+                    f-ta := TouchArea { mouse-cursor: pointer; clicked => { Files.go(f.path); } }
+                }
+                if Files.kind != "pictures": Rectangle {
+                    y: view.folders-h; height: Files.files.length * 38px;
+                    for f[i] in Files.files: Rectangle {
+                        y: i * 38px; height: 36px; border-radius: 8px; background: s-ta.has-hover ? Theme.card-hover : transparent;
+                        Glyph { x: 10px; text: Files.kind == "music" ? "\u{e8d6}" : "\u{e8a5}"; font-size: 15px; color: Theme.muted; }
+                        Text { x: 38px; width: parent.width - 48px; text: f.name; font-size: 13px; color: Theme.text; overflow: elide; height: 100%; vertical-alignment: center; }
+                        s-ta := TouchArea { mouse-cursor: pointer; clicked => { Files.open = false; Files.picked(f.path); } }
+                    }
+                }
+                if Files.kind == "pictures": Rectangle {
+                    y: view.folders-h; height: Math.ceil(Files.files.length / view.cols) * view.cell-h;
+                    for f[i] in Files.files: Rectangle {
+                        x: Math.mod(i, view.cols) * (view.cell + 10px); y: Math.floor(i / view.cols) * view.cell-h;
+                        width: view.cell; height: view.cell-h;
+                        Rectangle {
+                            y: 0; height: view.cell * 3 / 4; border-radius: 8px; clip: true; background: Theme.card;
+                            border-width: g-ta.has-hover || f.on ? 2px : 0px; border-color: Theme.ink;
+                            if !f.has-pic: Glyph { text: "\u{eb9f}"; color: Theme.dim; }
+                            Image { x: g-ta.has-hover || f.on ? 2px : 0px; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.x; source: f.pic; image-fit: cover; }
+                            if f.on: Rectangle { x: parent.width - 26px; y: 7px; width: 19px; height: 19px; border-radius: 10px; background: Theme.fill;
+                                Glyph { text: "\u{e73e}"; font-size: 10px; color: #FFFFFF; } }
+                        }
+                        Text { y: view.cell * 3 / 4 + 4px; width: 100%; text: f.name; font-size: 11px; color: Theme.dim; overflow: elide; }
+                        g-ta := TouchArea { mouse-cursor: pointer; clicked => { if (Files.many) { Files.tick(i); } else { Files.open = false; Files.picked(f.path); } } }
+                    }
+                }
+            }
+            if Files.many: HorizontalLayout {
+                spacing: 10px;
+                Text { text: Files.ticked == 0 ? "Click the pictures you want." : ""; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                BigButton { text: Files.ticked > 1 ? "Add " + Files.ticked + " pictures" : "Add picture"; enabled: Files.ticked > 0; clicked => { Files.open = false; Files.add-ticked(); } }
+            }
+            if Files.kind == "save": Field { text <=> Files.name; hint: Files.name-hint; accepted => { Files.open = false; Files.chosen(Files.path, Files.name); } }
+            if Files.kind == "save" || Files.kind == "folder": HorizontalLayout {
+                spacing: 10px;
+                Text { text: Files.kind == "save" ? "If the name is taken, a number is added." : ""; font-size: 12px; color: Theme.dim; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                BigButton { text: Files.done; clicked => { Files.open = false; Files.chosen(Files.path, Files.name); } }
+            }
+        }
+    }
+}
+
+export component Overlays inherits Rectangle {
+    if Looks.open != "": LooksPanel { }
+    if Tips.open: TipsPanel { }
+    if News.open: NewsPanel { }
+    if Need.open: NeedPanel { }
+    if Files.open: FilesPanel { }
+    if Menu.open: MenuPanel { }
+    if Strip.open: StripCard { width: min(940px, parent.width - 48px); x: (parent.width - self.width) / 2; y: 54px; }
+    if Ask.open: AskCard { }
+}

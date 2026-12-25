@@ -28,7 +28,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 
-from . import footage, paths, voices
+from . import footage, igpu, paths, voices
 from .formats import BITRATE_MAP, DRAFT, resolve_target
 from .stages import Stages
 from .paths import next_free_path  # noqa: F401 - re-exported for the window and tests
@@ -1055,8 +1055,14 @@ def encoder(cfg) -> str:
     x264 on the processor."""
     if cfg.get("gpu_encode", True):
         for codec in GPU_ENCODERS:
+            if igpu.ON and codec == NVENC:   # the built-in graphics test version
+                continue
             if hardware_works(codec):
+                if igpu.ON:
+                    igpu.note("saving the video", codec)
                 return codec
+    if igpu.ON:
+        igpu.note("saving the video", "the processor (x264), not the built-in graphics")
     return X264
 
 
@@ -1376,7 +1382,7 @@ def _moving_picture(plan, index, cfg, ratio, work_dir, ui, version, ai_before, s
     store = cache.Cache(cfg.get("cache_root"), "clips")
     try:
         with open(plan.sources[0].path, "rb") as fh:
-            still = hashlib.sha1(fh.read()).hexdigest()
+            still = hashlib.sha1(fh.read(), usedforsecurity=False).hexdigest()
     except OSError:
         still = plan.sources[0].path
     name = cache.key("moving", still, plan.scene.ai_prompt or "", ratio,

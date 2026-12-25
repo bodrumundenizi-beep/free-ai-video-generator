@@ -21,6 +21,7 @@ def _js_list(file, name):
 def test_the_python_lists_match_the_kit():
     assert explainer.ACTIONS == _js_list("person.js", "ACTIONS")
     assert explainer.MOODS == _js_list("person.js", "MOODS")
+    assert explainer.NOBODY == _js_list("sets.js", "NOBODY")
     assert explainer.MOVES == _js_list("camera.js", "MOVES")
     sets = open(os.path.join(explainer.HERE, "kit", "sets.js"), encoding="utf-8").read()
     assert explainer.SETS == re.findall(r'^  "?([a-z][a-z ]*)"?\(\{', sets, re.M)
@@ -94,6 +95,14 @@ def test_the_page_loads_the_kit_from_the_app_and_text_cannot_end_the_script(tmp_
     assert "EXPLAINER_DATA" not in html and "KIT_URL" not in html
     assert "</script><b>" not in html and "<\\/script><b>" in html
     assert 'from "file:///' in html and "/kit/person.js" in html
+
+
+def test_the_data_is_written_once_and_cannot_open_a_comment(tmp_path):
+    p = explainer.normalise(plan(dict(line="a", label="<!-- x")))
+    spans, total = explainer.timeline([1.0], ["stand"])
+    html = open(explainer.build_page(explainer.page_data(p, spans, [[]], total), str(tmp_path)),
+                encoding="utf-8").read()
+    assert html.count('"total":') == 1 and "<!-- x" not in html
 
 
 def test_sound_effects_follow_actions_and_effects():
@@ -171,3 +180,46 @@ def test_weather_and_the_new_sets_answer_to_their_words():
     assert explainer.says("hospital", "x-ray", "An X-ray shows the bone.") and explainer.says("airplane", "oxygen masks", "Oxygen masks drop.")
     s = explainer.normalise(explainer.Plan("classroom", [explainer.Scene("Everyone raises their hands.", moments=["hands up"])])).scenes[0]
     assert s.moments == []   # hands up needs the students first
+
+
+def test_a_realistic_presenter_needs_its_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(explainer, "HERE", str(tmp_path))
+    assert explainer.person_files("female_adult_01") is None   # not there: the drawn person
+    (tmp_path / "people").mkdir()
+    for name in ("female_adult_01.glb", "motions_f.glb"):
+        (tmp_path / "people" / name).write_bytes(b"glTF")
+    files = explainer.person_files("female_adult_01")
+    assert files["body"].endswith("/people/female_adult_01.glb") and files["motions"].endswith("/people/motions_f.glb")
+    assert explainer.person_files("") is None and explainer.person_files("../secret") is None
+
+
+def test_the_realistic_presenter_knows_every_action():
+    text = open(os.path.join(explainer.HERE, "kit", "people.js"), encoding="utf-8").read()
+    poses = re.search(r"const POSES = \{(.*?)\n  \};", text, re.S).group(1)
+    assert sorted(re.findall(r'^    "([a-z ]+)": \(', poses, re.M)) == sorted(explainer.ACTIONS)
+
+
+def test_the_kit_loads_only_files_the_build_takes():
+    """The spec bundles kit/*.js and lib/*.js: an import from a deeper folder would break the built app only."""
+    for folder in ("kit", "lib"):
+        for name in os.listdir(os.path.join(explainer.HERE, folder)):
+            text = open(os.path.join(explainer.HERE, folder, name), encoding="utf-8").read()
+            for path in re.findall(r"""from ['"](\.[^'"]+)['"]""", text):
+                target = os.path.normpath(os.path.join(explainer.HERE, folder, path))
+                assert os.path.exists(target) and os.path.basename(os.path.dirname(target)) in ("kit", "lib"), path
+
+
+def test_the_same_idea_always_gets_the_same_person():
+    who = explainer.presenter_for("What if your elevator stopped?")
+    assert who == explainer.presenter_for("what if your  elevator stopped?") and who in explainer.PEOPLE
+    assert {explainer.presenter_for(f"What if {n}?") for n in range(90)} == set(explainer.EVERYDAY)
+    assert explainer.presenter_for("What if there were no doctors?") == "medical_female_02"
+    assert explainer.crowd_files(["street", "home"], "police_male_03").keys() == {"street"}
+    assert len(explainer.crowd_files(["street"], "police_male_03")["street"]) == len(explainer.CROWDS["street"]) - 1
+
+
+def test_the_bundled_people_are_all_there():
+    """A missing file would quietly bring the old drawn person back."""
+    for name in explainer.PEOPLE:
+        assert explainer.person_files(name), name
+    assert os.path.exists(os.path.join(explainer.HERE, "people", "LICENSE.md"))

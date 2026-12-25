@@ -1,0 +1,253 @@
+// The setup guide, the tour, Report a problem, My voice and Windows tip (src/first.rs)
+import { Theme, Glyph, Heading, Card, SettingRow, Switch, Segmented, ValueLink, LinkButton, BigButton, Field, TextBox, Picture, PageTitle, BackLink, BusyCard } from "base.slint";
+import { Head } from "features.slint";
+
+// --- Setup guide: the free key ------------------------------------------------------------------------------------
+export struct KeyRow { name: string, hint: string, value: string, told: string, good: bool, busy: bool }
+export global Keys {
+    in property <[KeyRow]> rows;
+    callback get(int);
+    callback test(int);
+    callback changed-one(int);
+    callback save();
+    callback skip();
+}
+
+export component WelcomePage inherits VerticalLayout {
+    in property <length> room-w;
+    in property <length> room-h;
+    property <length> form-w: min(914px, root.room-w - 56px);
+    property <length> pic-w: (form-w - 72px) / 7;
+    alignment: start; spacing: 0px;
+    Rectangle { height: max(20px, (root.room-h - 620px) * 0.4); }
+    HorizontalLayout { alignment: center; spacing: 12px;
+        for p in [@image-url("../pictures/classic.jpg"), @image-url("../pictures/story.jpg"), @image-url("../pictures/tip.jpg"), @image-url("../pictures/promo.jpg"),
+                  @image-url("../pictures/tutorial.jpg"), @image-url("../pictures/whatif.jpg"), @image-url("../pictures/explain.jpg")]: Picture { width: root.pic-w; height: root.pic-w * 3 / 4; source: p; } }
+    Rectangle { height: 34px; }
+    Text { text: "Welcome to AI Video Studio"; font-family: Theme.title-font; font-size: root.form-w < 600px ? 26px : 34px; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+    Rectangle { height: 8px; }
+    HorizontalLayout { alignment: center; Text { width: min(640px, root.form-w); horizontal-alignment: center; wrap: word-wrap; font-size: 13px; color: Theme.muted;
+        text: "The app finds stock clips for your videos on Pixabay or Pexels. Each gives everyone a free key for that, with no payment details. One key is enough: pick either. It takes about a minute."; } }
+    Rectangle { height: 30px; }
+    HorizontalLayout { alignment: center; Card { width: root.form-w; for k[i] in Keys.rows: Rectangle {
+        height: 82px;
+        if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+        Text { x: 18px; y: 23px; text: i == 0 ? k.name + " key" : "or " + k.name + " key"; font-size: 13px; color: Theme.text; }
+        Field { x: 130px; y: 14px; width: parent.width - 130px - 210px; secret: true; text <=> k.value; hint: "Paste it here"; edited => { Keys.changed-one(i); } accepted => { Keys.test(i); } }
+        Text { x: 132px; y: 55px; width: parent.width - 150px; text: k.told != "" ? k.told : k.hint; font-size: 11px; color: k.told == "" ? Theme.dim : k.good ? Theme.ink : Theme.warn; overflow: elide; }
+        LinkButton { x: parent.width - 194px; y: 17px; text: k.busy ? "Testing..." : "Test key"; enabled: k.value != "" && !k.busy; clicked => { Keys.test(i); } }
+        LinkButton { x: parent.width - self.width - 18px; y: 17px; text: "Get one free ›"; clicked => { Keys.get(i); } }
+    } } }
+    Rectangle { height: 32px; }
+    HorizontalLayout { alignment: center; spacing: 26px;
+        VerticalLayout { alignment: center; LinkButton { text: "Skip for now"; clicked => { Keys.skip(); } } }
+        BigButton { width: 220px; text: "Save and continue"; clicked => { Keys.save(); } } }
+    Rectangle { height: 16px; }
+    Text { text: "The keys stay on this PC, in Windows' own safe place for passwords. You can change them in Settings."; font-size: 12px; color: Theme.dim; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+// --- the tour ----------------------------------------------------------------------------------------------------------
+export global Tour {
+    in-out property <int> at;
+    in property <bool> lead;             // the first start: the key page may come next
+    callback done();
+}
+
+export component TourPage inherits VerticalLayout {
+    in property <length> room-w;
+    in property <length> room-h;
+    property <length> form-w: min(min(900px, root.room-w - 56px), max(420px, (root.room-h - 330px) * 1904 / 990));
+    property <[string]> titles: ["Pick what to make", "Look before it is made", "Say what to change", "One free key"];
+    property <[string]> lines: [
+        "Create shows everything the app can make. Pick one, put in your text, and the app writes the script, finds the pictures, reads it out and adds captions.",
+        "The Storyboard shows every scene with its picture and its line. Change a line, swap a clip, or move scenes around. When it looks right, press Make video.",
+        "When the video is done, type what you would like different, such as \"make it shorter\" or \"a more exciting start\". The app rewrites it and shows you what changed.",
+        Tour.lead ? "To download video clips the app needs one free key from Pixabay or Pexels. It takes about a minute, and the next page walks you through it."
+                  : "To download video clips the app needs one free key from Pixabay or Pexels. The Setup guide in Settings walks you through it."];
+    property <[image]> dark: [@image-url("../pictures/tour1_dark.jpg"), @image-url("../pictures/tour2_dark.jpg"), @image-url("../pictures/tour3_dark.jpg"), @image-url("../pictures/tour4_dark.jpg")];
+    property <[image]> light: [@image-url("../pictures/tour1_light.jpg"), @image-url("../pictures/tour2_light.jpg"), @image-url("../pictures/tour3_light.jpg"), @image-url("../pictures/tour4_light.jpg")];
+    alignment: start; spacing: 0px;
+    Rectangle { height: max(8px, (root.room-h - root.form-w * 990 / 1904 - 260px) * 0.4); }
+    HorizontalLayout { alignment: center; Rectangle { width: root.form-w; height: root.form-w * 990 / 1904; border-radius: 12px; clip: true; background: Theme.card; border-width: 1px; border-color: Theme.field-border;
+        Image { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; source: Theme.dark ? root.dark[Tour.at] : root.light[Tour.at]; image-fit: cover; } } }
+    Rectangle { height: 28px; }
+    PageTitle { text: root.titles[Tour.at]; horizontal-alignment: center; }
+    Rectangle { height: 8px; }
+    HorizontalLayout { alignment: center; Text { width: min(600px, root.form-w); height: 58px; text: root.lines[Tour.at]; font-size: 13px; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; } }
+    Rectangle { height: 18px; }
+    HorizontalLayout { alignment: center; Rectangle { width: root.form-w; height: 42px;
+        LinkButton { x: 0; text: Tour.at == 0 ? "Skip" : "‹ Back"; clicked => { if (Tour.at == 0) { Tour.done(); } else { Tour.at -= 1; } } }
+        for n in 4: Rectangle { x: parent.width / 2 - 34px + n * 18px; width: 9px; height: 9px; border-radius: 5px; background: n == Tour.at ? Theme.ink : Theme.field-border; }
+        BigButton { x: parent.width - self.width; width: 140px; text: Tour.at < 3 ? "Next" : "Done"; clicked => { if (Tour.at < 3) { Tour.at += 1; } else { Tour.done(); } } } } }
+}
+
+// --- Report a problem ---------------------------------------------------------------------------------------------------
+export global Report {
+    in-out property <string> what;
+    in-out property <string> text;
+    in property <string> said;
+    callback copy();
+    callback send();
+}
+
+export component ReportPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    PageTitle { text: "Report a problem"; }
+    Rectangle { height: 6px; }
+    Text { width: root.form-w; text: "This is exactly what will be shared. Nothing is sent until you press a button, and you can change any of it first."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+    Rectangle { height: 34px; }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "What happened?"; }
+        Rectangle { height: 14px; }
+        TextBox { height: 110px; text <=> Report.what; hint: "Say what you did and what went wrong."; }
+        Rectangle { height: 30px; }
+        Heading { text: "What will be shared"; }
+        Rectangle { height: 6px; }
+        Text { width: root.form-w; text: "Your API keys, your Windows user name and the spoken lines of your script were taken out. Search words are kept."; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+        Rectangle { height: 12px; }
+        TextBox { height: 260px; mono: true; text <=> Report.text; hint: "Getting it ready..."; }
+        Rectangle { height: 26px; }
+        HorizontalLayout { spacing: 24px;
+            Text { text: Report.said; font-size: 13px; color: Theme.muted; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; min-width: 40px; }
+            VerticalLayout { alignment: center; LinkButton { text: "Copy"; enabled: Report.text != ""; clicked => { Report.copy(); } } }
+            VerticalLayout { alignment: center; BigButton { width: 220px; text: "Open GitHub issue"; enabled: Report.text != ""; clicked => { Report.send(); } } } }
+    } }
+}
+
+// --- My voice --------------------------------------------------------------------------------------------------------------
+export global Voice {
+    in property <bool> loaded;
+    in property <[string]> sentences;
+    in property <string> mic;
+    in property <string> why;            // why this PC can't do it
+    in property <bool> recording;
+    in property <string> clock;
+    in property <bool> has;              // there is a recording
+    in property <bool> installed;        // the voice pack
+    in property <bool> made;
+    in property <bool> busy;
+    in property <float> share: -1;
+    in property <string> pack;
+    in property <string> said;
+    in property <string> tone;           // "", "bad", "good", "rec"
+    callback act(string);                // record, mine, sample, make, stop, remove
+    callback mic-menu(length, length);
+}
+
+export component VoicePage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    property <bool> can: Voice.why == "";
+    alignment: start; spacing: 0px;
+    BackLink { label: root.back-label; clicked => { root.back(); } }
+    Rectangle { height: 18px; }
+    PageTitle { text: "My voice"; }
+    Rectangle { height: 6px; }
+    Text { width: min(700px, root.form-w); text: "Read six sentences out loud at your normal speed. Your videos are then read in a voice like yours. The recording and the voice made from it stay on this PC."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+    Rectangle { height: 34px; }
+    if Voice.loaded: HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        if !root.can: Card { HorizontalLayout { padding: 16px; padding-left: 18px; padding-right: 18px; spacing: 14px;
+            VerticalLayout { alignment: center; horizontal-stretch: 0; Glyph { text: "\u{e946}"; font-size: 15px; color: Theme.warn; width: 16px; } }
+            Text { width: root.form-w - 66px; text: Voice.why; font-size: 13px; color: Theme.muted; wrap: word-wrap; } } }
+        if !root.can: Rectangle { height: 26px; }
+        Heading { text: "Read these"; }
+        Rectangle { height: 14px; }
+        Card { for t[i] in Voice.sentences: Rectangle {
+            if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+            HorizontalLayout { padding: 13px; padding-left: 18px; padding-right: 18px; spacing: 12px;
+                Text { width: 18px; text: (i + 1) + "."; font-size: 13px; color: Theme.dim; }
+                Text { width: root.form-w - 66px; text: t; font-size: Voice.recording ? 15px : 13px; color: Theme.text; wrap: word-wrap; } }
+        } }
+        Rectangle { height: 20px; }
+        Card {
+            SettingRow { first: true; label: "Microphone"; line: "A quiet room and a headset microphone work best"; ValueLink { text: Voice.mic; clicked(x, y) => { if (!Voice.recording && !Voice.busy) { Voice.mic-menu(x, y); } } } }
+            if Voice.has && !Voice.recording: SettingRow { label: "Your recording"; line: Voice.clock; HorizontalLayout { spacing: 24px;
+                LinkButton { glyph: "\u{e768}"; text: "Play it back"; enabled: !Voice.busy; clicked => { Voice.act("mine"); } }
+                if root.can: LinkButton { text: "Record again"; enabled: !Voice.busy; clicked => { Voice.act("record"); } } } }
+            if Voice.made && !Voice.recording: SettingRow { label: "Your voice"; line: "\"My voice (beta)\" is in the list of voices"; LinkButton { glyph: "\u{e768}"; text: "Hear it"; enabled: !Voice.busy; clicked => { Voice.act("sample"); } } }
+            if Voice.installed && !Voice.recording: SettingRow { label: "Voice pack"; line: "Installed. Your recording is kept when it is removed"; LinkButton { text: "Remove"; ink: Theme.red; enabled: !Voice.busy; clicked => { Voice.act("remove"); } } }
+        }
+        if Voice.recording: Rectangle { height: 22px; }
+        if Voice.recording: HorizontalLayout { alignment: start; spacing: 12px;
+            VerticalLayout { alignment: center; Rectangle { width: 11px; height: 11px; border-radius: 6px; background: #FF6B6B; opacity: Math.mod(animation-tick() / 1ms, 1200) < 700 ? 1 : 0.25; } }
+            Text { text: "Recording  " + Voice.clock; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            Text { text: "Read the six sentences, then press Stop."; font-size: 13px; color: Theme.muted; vertical-alignment: center; } }
+        if !Voice.recording && !Voice.busy && Voice.said != "": Rectangle { height: 16px; }
+        if !Voice.recording && !Voice.busy && Voice.said != "": Text { width: root.form-w; text: Voice.said; font-size: 13px; color: Voice.tone == "bad" ? Theme.warn : Voice.tone == "good" ? Theme.ink : Theme.muted; wrap: word-wrap; }
+        if Voice.has && !Voice.recording && !Voice.busy && Voice.pack != "" && root.can: Rectangle { height: 10px; }
+        if Voice.has && !Voice.recording && !Voice.busy && Voice.pack != "" && root.can: Text { width: root.form-w; text: Voice.pack; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+        Rectangle { height: 28px; }
+        if Voice.busy: BusyCard { text: Voice.said; share: Voice.share; stop => { Voice.act("stop"); } }
+        if !Voice.busy: HorizontalLayout { alignment: end;
+            if Voice.recording: BigButton { width: 220px; text: "Stop"; clicked => { Voice.act("record"); } }
+            if !Voice.recording && !Voice.has: BigButton { width: 220px; text: "Start recording"; enabled: root.can; clicked => { Voice.act("record"); } }
+            if !Voice.recording && Voice.has: BigButton { width: 220px; text: Voice.made ? "Make my voice again" : "Make my voice"; enabled: root.can; clicked => { Voice.act("make"); } } }
+    } }
+}
+
+// --- Windows tip ----------------------------------------------------------------------------------------------------------------
+export global Tip {
+    in-out property <string> text;
+    in property <bool> hook: true;
+    in property <int> shape;
+    in property <string> note;
+    in property <string> tone;
+    in property <bool> busy;
+    in property <[string]> plan;
+    callback edited(string);
+    callback pick(string, int);          // "hook" or "shape"
+    callback record();
+    callback stop();
+    callback list();
+}
+
+export component TipPage inherits VerticalLayout {
+    in property <string> back-label;
+    in property <image> pic;
+    in property <length> room-w;
+    callback back();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    alignment: start; spacing: 0px;
+    Head { title: "Windows tip"; line: "Type a Windows tip. The app finds the right setting, records each step and explains it. While it records, the app shrinks into a small bar at the top of the screen."; pic: root.pic; back-label: root.back-label; back => { root.back(); } }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: "Your tip"; }
+        Rectangle { height: 14px; }
+        Rectangle { height: 46px; border-radius: 12px; background: Theme.card;
+            Field { x: 8px; width: parent.width - 16px; bare: true; enabled: !Tip.busy; text <=> Tip.text; hint: "What tip? For example: how to turn on night light"; edited(t) => { Tip.edited(t); } accepted => { if (!Tip.busy) { Tip.record(); } } } }
+        Rectangle { height: 8px; }
+        HorizontalLayout { alignment: start; LinkButton { text: "Pick a ready-made tip ›"; enabled: !Tip.busy; clicked => { Tip.list(); } } }
+        Rectangle { height: 30px; }
+        Heading { text: "Options"; }
+        Rectangle { height: 14px; }
+        Card {
+            opacity: Tip.busy ? 0.5 : 1;
+            SettingRow { first: true; label: "Start with a hook"; line: "A first line that makes people keep watching"; Switch { label: "Start with a hook"; on: Tip.hook; toggled(v) => { if (!Tip.busy) { Tip.pick("hook", v ? 1 : 0); } } } }
+            SettingRow { label: "Shape"; Segmented { options: ["Tall", "Wide"]; selected: Tip.shape; picked(i) => { if (!Tip.busy) { Tip.pick("shape", i); } } } }
+        }
+        if Tip.plan.length > 0: Rectangle { height: 30px; }
+        if Tip.plan.length > 0: Heading { text: "What happens"; }
+        if Tip.plan.length > 0: Rectangle { height: 14px; }
+        if Tip.plan.length > 0: Card { for t[i] in Tip.plan: Rectangle {
+            if i > 0: Rectangle { x: 18px; y: 0; width: parent.width - 18px; height: 1px; background: Theme.divider; }
+            HorizontalLayout { padding: 13px; padding-left: 18px; padding-right: 18px; spacing: 12px;
+                Text { width: 18px; text: (i + 1) + "."; font-size: 13px; color: Theme.dim; }
+                Text { width: root.form-w - 66px; text: t; font-size: 13px; color: Theme.text; wrap: word-wrap; } }
+        } }
+        if !Tip.busy && Tip.note != "": Rectangle { height: 18px; }
+        if !Tip.busy && Tip.note != "": Text { width: root.form-w; text: Tip.note; font-size: 13px; color: Tip.tone == "bad" || Tip.tone == "warn" ? Theme.warn : Tip.tone == "good" ? Theme.ink : Theme.muted; wrap: word-wrap; }
+        Rectangle { height: 28px; }
+        if Tip.busy: BusyCard { text: Tip.note; stop => { Tip.stop(); } }
+        if !Tip.busy: HorizontalLayout { alignment: end; BigButton { width: 220px; text: "Record"; clicked => { Tip.record(); } } }
+    } }
+}

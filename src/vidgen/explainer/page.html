@@ -1,7 +1,7 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
 <!-- 3D explainer page (5.7): one video's scenes, drawn from the kit. explainer.build_page()
-     fills in EXPLAINER_DATA and KIT_URL. The recorder calls seek(t) for every frame. -->
+     fills in the scene data and the kit folder. The recorder calls seek(t) for every frame. -->
 <style>
   html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#0d1219}
   canvas{position:absolute;left:0;top:0}
@@ -32,8 +32,9 @@
 <div id="cap"></div>
 <div id="fade"></div>
 <script>window.DATA = EXPLAINER_DATA;</script>
+<script type="importmap">{"imports": {"three": "KIT_URL/lib/three.module.min.js"}}</script>
 <script type="module">
-import * as THREE from "KIT_URL/lib/three.module.min.js";
+import * as THREE from "three";
 import {createMaterials} from "KIT_URL/kit/textures.js";
 import {buildSet, smoothen} from "KIT_URL/kit/sets.js";
 import {createPerson} from "KIT_URL/kit/person.js";
@@ -71,7 +72,7 @@ for (const [x, y, z, ry, rx, w, h, c, k] of [[0, 9.8, 0, 0, Math.PI / 2, 12, 12,
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color: c, side: THREE.DoubleSide}));
   m.material.color.multiplyScalar(k); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m);
 }
-scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+const studio = scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 
 // every set the video uses, built once; only the current scene's set is shown
 const mats = createMaterials(THREE, renderer, {size: LIGHT ? 512 : D.quality || 1024});
@@ -95,14 +96,34 @@ function lookMats(look) {
     return new THREE.MeshStandardMaterial({map: rep(p.map), normalMap: rep(p.normalMap), roughnessMap: rep(p.roughnessMap), roughness: 1});
   }};
 }
+// the realistic people for the places' crowds (D.crowds: {place: [{body, motions}]}), in another order every video
+const crowds = {};
+if (D.crowds) {
+  const {loadBody, personFrom} = await import("KIT_URL/kit/people.js");
+  for (const [place, list] of Object.entries(D.crowds)) {
+    const order = list.map(f => [Math.random(), f]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const bodies = await Promise.all(order.map(loadBody)).catch(e => { window.PERSON_ERR = String(e); });
+    if (bodies?.length) crowds[place] = n => personFrom(THREE, bodies[n % bodies.length]);
+  }
+}
+// photo places (D.places: {name: place}): their photo, light and models
+const places = {};
+if (D.places && Object.keys(D.places).length) {
+  const {loadPlace} = await import("KIT_URL/kit/places.js");
+  await Promise.all(Object.entries(D.places).map(async ([name, spec]) => { places[name] = await loadPlace(THREE, renderer, spec); }));
+}
 const SETS = {};
 for (const name of new Set(S.map(s => s.set))) {
-  const set = buildSet(name, {THREE, mats: lookMats((D.looks || {})[name]), planet: D.planet || "earth", light: LIGHT});
+  const set = buildSet(name, {THREE, mats: lookMats((D.looks || {})[name]), planet: D.planet || "earth", light: LIGHT, crowd: crowds[name], place: places[name]});
   set.lights = [];
   set.root.traverse(o => { if (o.isLight) set.lights.push([o, o.intensity]); });
   set.root.visible = false; scene.add(set.root); SETS[name] = set;
 }
-const person = createPerson(THREE); smoothen(THREE, person.root); scene.add(person.root);
+// the realistic person when the video has one (D.person: {body, motions} files), else the drawn one
+let person;
+if (D.person) person = await import("KIT_URL/kit/people.js").then(m => m.loadPerson(THREE, D.person.body, D.person.motions)).catch(e => { window.PERSON_ERR = String(e); });
+if (!person) { person = createPerson(THREE); smoothen(THREE, person.root); }
+scene.add(person.root);
 for (const set of Object.values(SETS)) set.fit?.(person);   // e.g. the elevator puts its alarm panel at his hand
 // dark moments fade the studio reflections too, or "lights out" stays bright
 const envMats = new Map();
@@ -157,6 +178,7 @@ window.seek = function (t) {
   const i = sceneAt(t), s = S[i], u = clamp((t - s.start) / (s.end - s.start)), since = t - s.start;
   const set = SETS[s.set], fx = s.effects || [];
   for (const [name, other] of Object.entries(SETS)) other.root.visible = name === s.set;
+  scene.environment = set.environment || studio;
   scene.background = set.background; scene.fog = set.fog; renderer.toneMappingExposure = set.exposure || 1;
 
   // lights flicker after a jolt; then the set's moments move its parts (and maybe the person)
@@ -166,10 +188,11 @@ window.seek = function (t) {
   const env = rig.env ?? 1;
   if (env !== envNow) { envNow = env; for (const [m, base] of envMats) m.envMapIntensity = base * env; }
 
-  // the person
+  // the person (not where nobody can be: space, a blood vessel, under the sea)
+  person.root.visible = !set.views;
   person.root.position.copy(set.anchors.person);
   person.root.rotation.y = rig.facing ?? facing(set.anchors);
-  person.pose(rig.action || s.action, {u, t, since, mood: s.mood, walk: rig.walk});
+  person.pose(rig.action || s.action, {u, t, since, mood: s.mood, walk: rig.walk, n: i});
   person.root.updateMatrixWorld(true);
   const body = set.anchors.person.clone().add(V(0, 1, 0));
   alarm.position.copy(body).add(V(0, 1.3, .4));
@@ -187,13 +210,17 @@ window.seek = function (t) {
   });
 
   // the camera: the moment's own shot if it has one, else the scene's move; a decaying shake after a jolt
-  const {pos, target} = rig.shot || shot(s.camera, set.anchors, u, W / H);
+  const tour = set.views && set.views[i % set.views.length], glide = (a, b) => a.map((v, n) => v + (b[n] - v) * ease(u));
+  // the same moment again and again (every line says "moon"): every second time, the tour instead of its shot
+  let same = 0; while (tour && i - same > 0 && s.moments?.length && String(S[i - same - 1].moments) === String(s.moments)) same++;
+  if (same % 2) rig.shot = rig.part = null;
+  const {pos, target} = rig.shot || (tour ? {pos: glide(tour[0], tour[2]), target: glide(tour[1], tour[3])} : shot(s.camera, set.anchors, u, W / H));
   camera.position.set(...pos);
   if (fx.includes("shake") && since < 1.2) {
     const a = 0.09 * Math.exp(-since * 4);
     camera.position.add(V(Math.sin(since * 61) * a, Math.sin(since * 47 + 1) * a, Math.sin(since * 53 + 2) * a * .5));
   }
-  camera.lookAt(...target); camera.updateMatrixWorld();
+  camera.lookAt(...target); camera.updateMatrixWorld(); set.near?.(camera.position);
 
   // labels: fade in after the line starts, on the moment's part, else beside the head on alternating sides
   S.forEach((o, k) => {
@@ -203,6 +230,7 @@ window.seek = function (t) {
     if (vis <= 0) return;
     const right = V(0, 0, 0).subVectors(camera.position, body).cross(V(0, 1, 0)).normalize();
     if (k === i && rig.part) tmp.copy(rig.part).project(camera);
+    else if (tour) tmp.set(...target).project(camera);
     else {
       // tall: alternate sides; wide: the open side (the person stands left of centre)
       tmp.copy(body).add(V(0, .75, 0)).addScaledVector(right, k % 2 ? .42 : -.42).project(camera);

@@ -176,8 +176,8 @@ class SearchCache:
     def _path(self, provider: str, params: dict) -> str:
         public = {k: v for k, v in sorted(params.items()) if k != "key"}
         digest = hashlib.sha1(
-            json.dumps([provider, public], sort_keys=True).encode("utf-8")
-        ).hexdigest()
+            json.dumps([provider, public], sort_keys=True).encode("utf-8"),
+            usedforsecurity=False).hexdigest()
         return os.path.join(self.folder, f"{digest}.json")
 
     def get(self, provider: str, params: dict):

@@ -1,0 +1,477 @@
+// The Storyboard: the open video. The engine holds it (storyboard.py); this only draws it and says
+// what was pressed. Everything goes through one shared "Board", so the parts stay small.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Glyph, MainButton, QuietButton, RoundButton, Segmented, Picture, PageTitle, JobCard, Job, LinkButton, BigButton,
+         Field, TextBox, Switch, Heading, Card, SettingRow, ValueLink } from "base.slint";
+import { ThumbTab } from "thumb.slint";
+
+// one row of the Storyboard: a scene, or the head of a long video's chapter
+export struct SceneRow { index: int, head: string, tag: string, voice: string, shown: string, card: string, shows: string, note: string,
+                         pic: image, has-pic: bool, chapter: bool, start: float, share: float, length: float, fixed: bool, cut: bool,
+                         kind: string, busy: bool, key: string, pic-path: string, top: float }
+export struct Look { name: string, pic: image }
+
+export global Board {
+    in property <string> view;       // "" no video, "opening", "scenes", "script"
+    in property <string> note;
+    in property <string> title;
+    in property <string> meta;
+    in property <bool> tall: true;
+    in property <[SceneRow]> rows;
+    in property <[SceneRow]> strip;
+    in property <int> selected;
+    in-out property <int> jump;      // goes up when the chosen scene must be brought into view
+    in property <float> jump-top;
+    in property <float> list-height;
+    in property <image> big;
+    in property <bool> has-big;
+    in property <string> line;
+    in property <int> tab;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    // the chosen scene's boxes
+    in-out property <string> said;
+    in-out property <string> shows;
+    in-out property <string> card;
+    // the strip's edge while it is dragged
+    in-out property <int> drag: -1;
+    in-out property <float> drag-to;
+    in property <string> sound;      // what is being read out: "making" or ""
+    // "Say what to change"
+    in-out property <string> wish;
+    in-out property <bool> wants-wish;   // "Change it..." in My videos: the cursor goes into the box
+    in property <string> told;
+    in property <string> tone;
+    in property <bool> revising;
+    // the script as text
+    in-out property <string> script;
+    in property <string> script-title;
+    in property <string> mistake;
+    in property <bool> plain;
+    in property <string> log;
+
+    callback select(int);
+    callback toggle(int);
+    callback make();
+    callback pick-tab(int);
+    callback write-new();
+    callback edited(string, string);
+    callback commit();
+    callback undo(bool);
+    callback scene-menu(int, length, length);
+    callback head-menu(length, length);
+    callback length(int, float);     // 0: automatic again
+    callback hear(int);              // -1: a sample of the voice
+    callback revise(string);
+    callback stop-revise();
+    callback open-script();
+    callback script-file();
+    callback use-script(string);
+    callback use-as-text(string);
+    callback leave-script();
+    callback clear-log();
+    callback copied();
+}
+
+// This video's own settings, as the engine sends them
+export global Setup {
+    in property <int> shape;
+    in property <string> length;
+    in property <[string]> styles;
+    in property <int> style;
+    in property <bool> captions;
+    in property <[string]> cap-styles;
+    in property <int> cap-style;
+    in property <string> cap-color;
+    in property <color> cap-swatch;
+    in property <[string]> cap-sizes;
+    in property <int> cap-size;
+    in property <[string]> cap-places;
+    in property <int> cap-place;
+    in property <string> voice;
+    in property <[string]> speeds;
+    in property <int> speed;
+    in property <bool> ai;
+    in property <[Look]> looks;
+    in property <int> look;
+    in property <string> look-hint;
+    in-out property <string> hero;
+    in property <string> quality;
+    in property <int> versions;
+    in property <bool> both;
+    in property <string> estimate;
+    in property <bool> warning;
+    in property <image> sample;
+    in property <bool> has-sample;
+    callback pick(string, int);              // a choice by its place
+    callback flip(string, bool);
+    callback choose(string, length, length); // open the list of a setting
+    callback hero-edited(string);
+    callback new-pictures();
+}
+
+component RowField inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in-out property <string> text;
+    in property <string> field;
+    Text { width: 52px; text: root.label; font-size: 12px; color: Theme.dim; vertical-alignment: center; }
+    Field { text <=> root.text; hint: root.hint; edited(t) => { Board.edited(root.field, t); } accepted => { Board.commit(); } left => { Board.commit(); } }
+}
+
+component SceneItem inherits Rectangle {
+    in property <SceneRow> scene;
+    in property <bool> selected;
+    in property <bool> tall;
+    in property <bool> first;
+    property <length> text-x: (root.tall ? 54px : 128px) + 38px;
+    height: root.scene.chapter ? 48px : root.selected ? 160px : (tall ? 120px : 96px);
+    background: ta.has-hover && !root.selected ? Theme.card-hover : transparent;
+    ta := TouchArea {   // under everything else: the boxes and the ⋯ on top of it get their own clicks
+        mouse-cursor: root.selected ? default : pointer;
+        clicked => { if (root.scene.chapter) { Board.toggle(root.scene.index); } else if (!root.selected) { Board.select(root.scene.index); } }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up && !root.scene.chapter) {
+                Board.scene-menu(root.scene.index, self.absolute-position.x + self.mouse-x + 260px, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    if !root.first && !root.scene.chapter: Rectangle { x: 20px; y: 0; width: parent.width - 20px; height: 1px; background: Theme.divider; }
+    if root.scene.chapter: Glyph {   // open: chevron down; folded: chevron right
+        x: 18px; text: root.scene.note == "open" ? "\u{e70d}" : "\u{e76c}"; font-size: 11px; color: Theme.ink;
+    }
+    if root.scene.chapter: Text { x: 40px; text: root.scene.head; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+    if !root.scene.chapter && root.selected: Rectangle { x: 6px; width: 3px; height: 96px; border-radius: 2px; background: Theme.ink; }
+    if !root.scene.chapter: Rectangle {
+        x: 20px; width: root.tall ? 54px : 128px; height: root.tall ? 96px : 72px;
+        border-radius: 8px; clip: true; background: Theme.field;
+        if !root.scene.has-pic: Glyph { text: "\u{eb9f}"; color: Theme.dim; }
+        Image { width: 100%; height: 100%; source: root.scene.pic; image-fit: cover; opacity: root.scene.busy ? 0.4 : 1; }
+    }
+    if !root.scene.chapter: VerticalLayout {
+        x: root.text-x; width: parent.width - self.x - 64px;
+        alignment: center; spacing: root.selected ? 6px : 4px;
+        HorizontalLayout {
+            alignment: start; spacing: 0px;
+            Text { text: root.scene.head; font-size: 11px; color: root.selected || root.scene.tag != "" ? Theme.ink : Theme.dim; }
+            if root.scene.tag != "": Text { text: "  ·  " + root.scene.tag; font-size: 11px; color: Theme.ink; }
+            if root.scene.note != "": Text { text: "  ·  " + root.scene.note; font-size: 11px; color: Theme.dim; overflow: elide; }
+        }
+        if !root.selected: Text { text: root.scene.voice != "" ? root.scene.voice : "Nothing is said here"; font-size: 13px;
+                                  color: root.scene.voice != "" ? Theme.text : Theme.dim; wrap: word-wrap; max-height: 36px; overflow: elide; }
+        if !root.selected: Text { text: root.scene.shows; font-size: 11px; color: Theme.dim; overflow: elide; }
+        if root.selected: RowField { label: "Said"; field: "voice"; hint: "What is said"; text <=> Board.said; }
+        if root.selected: RowField { label: "Shows"; field: "visual"; hint: "What is on screen"; text <=> Board.shows; }
+        if root.selected: RowField { label: "Card"; field: "card"; hint: "Card (optional): Win + V   or   $120,000 | after 30 years"; text <=> Board.card; }
+    }
+    if !root.scene.chapter: Rectangle {
+        x: parent.width - 48px; width: 34px; height: 34px; border-radius: 8px;
+        background: more.has-hover ? Theme.nav-selected : transparent;
+        accessible-role: button;
+        accessible-label: "Scene " + (root.scene.index + 1) + " actions";
+        Glyph { text: "\u{e712}"; font-size: 14px; color: more.has-hover ? Theme.ink : Theme.muted; }
+        more := TouchArea { mouse-cursor: pointer; clicked => { Board.scene-menu(root.scene.index, parent.absolute-position.x + parent.width, parent.absolute-position.y + 38px); } }
+    }
+}
+
+// the whole video as a strip of pictures, each as wide as its scene is long; their edges can be dragged
+component Strip inherits Rectangle {
+    property <float> drag-from;      // the dragged scene's seconds, and the width of one second, when it began
+    property <length> second: 1px;
+    property <length> more: Board.drag >= 0 ? (Board.drag-to - drag-from) * second : 0px;
+    height: 64px;
+    clip: true;
+    for c[i] in Board.strip: Rectangle {
+        property <length> whole: c.share * root.width + (c.index == Board.drag ? root.more : 0px);
+        x: c.start * root.width + (Board.drag >= 0 && c.index > Board.drag ? root.more : 0px);
+        width: max(3px, whole - 4px);
+        Rectangle {
+            border-radius: 6px; clip: true; background: Theme.card;
+            Image {   // the upper part of a tall picture: that is where the faces are
+                height: c.has-pic ? max(parent.height, parent.width * c.pic.height / max(1, c.pic.width)) : parent.height;
+                width: 100%; x: 0; y: (parent.height - self.height) * 0.14; source: c.pic; image-fit: cover;
+            }
+            if (c.fixed || c.index == Board.drag) && parent.width > 40px: Rectangle {   // a set length, amber when its line doesn't fit
+                x: 5px; y: parent.height - 21px; height: 16px; width: secs.preferred-width + 10px; border-radius: 4px; background: #000000B0;
+                secs := Text { text: (c.index == Board.drag ? Board.drag-to : c.length) + " s"; font-size: 10px; vertical-alignment: center;
+                               color: c.cut && c.index != Board.drag ? #FFC24D : #FFFFFF; }
+            }
+            if c.index == Board.selected: Rectangle { border-radius: 6px; border-width: 2px; border-color: Theme.ink; }
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { Board.select(c.index); } double-clicked => { Board.length(c.index, 0); } }
+        edge := TouchArea {
+            x: parent.width - self.width + 3px; width: min(12px, parent.width / 3);
+            mouse-cursor: ew-resize;
+            property <length> from;
+            pointer-event(e) => {
+                if (e.button != PointerEventButton.left) { return; }
+                if (e.kind == PointerEventKind.down) {
+                    self.from = self.absolute-position.x + self.mouse-x;
+                    root.drag-from = c.length;
+                    root.second = c.share * root.width / max(c.length, 0.1);
+                    Board.drag-to = c.length;
+                    Board.select(c.index);
+                } else if (e.kind == PointerEventKind.up && Board.drag == c.index) {
+                    if (Board.drag-to == c.length) { Board.drag = -1; } else { Board.length(c.index, Board.drag-to); }
+                } else if (e.kind == PointerEventKind.cancel) { Board.drag = -1; }
+            }
+            moved => {
+                if (!self.pressed) { return; }
+                if (Board.drag != c.index && abs((self.absolute-position.x + self.mouse-x - self.from) / 1px) < 3) { return; }
+                Board.drag = c.index;
+                Board.drag-to = clamp(round((root.drag-from + (self.absolute-position.x + self.mouse-x - self.from) / root.second) * 2) / 2, 1, 30);
+            }
+            double-clicked => { Board.drag = -1; Board.length(c.index, 0); }
+        }
+    }
+}
+
+component ScenesTab inherits HorizontalLayout {
+    in property <length> room;
+    spacing: 24px; vertical-stretch: 1;
+    VerticalLayout {
+        horizontal-stretch: 1; spacing: 12px;
+        Rectangle {
+            vertical-stretch: 1; border-radius: 12px; background: Theme.card; clip: true;
+            if Board.rows.length == 0: Text { text: "Opening..."; font-size: 13px; color: Theme.dim; }
+            // every row's place is known, so 140 scenes scroll exactly; only the rows in view are made
+            list := ScrollView {
+                property <length> extra: 160px - (Board.tall ? 120px : 96px);   // the chosen scene is taller: it has its boxes
+                property <int> jump: Board.jump;
+                changed jump => {
+                    if (Board.jump-top * 1px < -self.content-y) { self.content-y = -Board.jump-top * 1px; }
+                    else if (Board.jump-top * 1px + 160px > -self.content-y + self.visible-height) { self.content-y = min(0px, self.visible-height - 160px - Board.jump-top * 1px); }
+                }
+                content-width: self.visible-width;
+                content-height: Board.list-height * 1px + extra;
+                for r[i] in Board.rows: Rectangle {
+                    property <bool> chosen: !r.chapter && r.index == Board.selected;
+                    x: 0; y: r.top * 1px + (r.index > Board.selected ? list.extra : 0px);
+                    width: list.visible-width; height: r.chapter ? 48px : self.chosen ? 160px : (Board.tall ? 120px : 96px);
+                    if self.y + list.content-y < list.visible-height + 200px && self.y + self.height + list.content-y > -200px:
+                        SceneItem { scene: r; first: i == 0; tall: Board.tall; selected: parent.chosen; }
+                }
+            }
+        }
+        Rectangle {
+            height: 48px; border-radius: 12px; background: Theme.card;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 18px; spacing: 14px;
+                VerticalLayout {
+                    alignment: center; horizontal-stretch: 1;
+                    property <bool> wants: Board.wants-wish;
+                    changed wants => { if (Board.wants-wish) { wish.take-focus(); Board.wants-wish = false; } }
+                    wish := Field { bare: true; init => { if (Board.wants-wish) { self.take-focus(); Board.wants-wish = false; } } text <=> Board.wish; enabled: !Board.revising; hint: "Say what to change: make it shorter, a more exciting start...";
+                                    accepted(t) => { Board.revise(t); } }
+                }
+                VerticalLayout { alignment: center;
+                    if !Board.revising: LinkButton { text: "Change it"; bold: true; clicked => { Board.revise(Board.wish); } }
+                    if Board.revising: LinkButton { text: "Stop"; bold: true; clicked => { Board.stop-revise(); } }
+                }
+            }
+        }
+        if Board.told != "": Text { text: Board.told; font-size: 12px; wrap: word-wrap;
+                                    color: Board.tone == "bad" ? Theme.red : Board.tone == "good" ? Theme.ink : Theme.muted; }
+    }
+    VerticalLayout {
+        width: 270px; alignment: start; spacing: 12px;
+        Rectangle {   // as big as the window allows (a 1366x768 laptop too), in the video's shape
+            height: Board.tall ? max(180px, min(480px, root.room - 420px)) : 152px;
+            width: Board.tall ? self.height * 9 / 16 : 270px;
+            border-radius: 12px; clip: true; background: Theme.card;
+            if !Board.has-big: Glyph { text: "\u{eb9f}"; font-size: 24px; color: Theme.dim; }
+            Image { width: 100%; height: 100%; source: Board.big; image-fit: cover; }
+        }
+        Text { text: Board.line; font-size: 13px; color: Theme.text; wrap: word-wrap; max-height: 72px; overflow: elide; }
+        if Board.line != "": HorizontalLayout { alignment: start;
+            LinkButton { glyph: "\u{e768}"; text: Board.sound == "making" ? "Getting the voice ready..." : "Hear it"; enabled: Board.sound == ""; clicked => { Board.hear(Board.selected); } } }
+    }
+}
+
+component SettingsTab inherits HorizontalLayout {
+    in property <length> room;
+    vertical-stretch: 1; spacing: 32px;
+    ScrollView {
+        horizontal-stretch: 1000; max-width: 900px;
+        VerticalLayout {
+            padding-right: 18px; padding-bottom: 20px; alignment: start; spacing: 0px;
+            Heading { text: "Picture"; }
+            Rectangle { height: 12px; }
+            Card {
+                SettingRow { first: true; label: "Shape"; line: "Tall for Shorts and TikTok, wide for YouTube";
+                    Segmented { options: ["Tall (9:16)", "Wide (16:9)"]; selected: Setup.shape; picked(i) => { Setup.pick("aspect", i); } } }
+                SettingRow { label: "Length"; line: "The voice's pace fits the video to it";
+                    ValueLink { text: Setup.length; clicked(x, y) => { Setup.choose("target_length", x, y); } } }
+                SettingRow { label: "Style"; line: "Normal footage, or every scene drawn";
+                    Segmented { options: Setup.styles; selected: Setup.style; picked(i) => { Setup.pick("style", i); } } }
+            }
+            Rectangle { height: 30px; }
+            Heading { text: "Captions"; }
+            Rectangle { height: 12px; }
+            Card {
+                SettingRow { first: true; label: "Show captions"; Switch { label: "Show captions"; on: Setup.captions; toggled(on) => { Setup.flip("captions", on); } } }
+                if Setup.captions: SettingRow { label: "Look"; Segmented { options: Setup.cap-styles; selected: Setup.cap-style; picked(i) => { Setup.pick("caption_style", i); } } }
+                if Setup.captions: SettingRow { label: "Colour";
+                    HorizontalLayout { spacing: 10px;
+                        VerticalLayout { alignment: center; Rectangle { width: 14px; height: 14px; border-radius: 7px; background: Setup.cap-swatch; border-width: 1px; border-color: Theme.field-border; } }
+                        ValueLink { text: Setup.cap-color; clicked(x, y) => { Setup.choose("caption_color", x, y); } } } }
+                if Setup.captions: SettingRow { label: "Size"; Segmented { options: Setup.cap-sizes; selected: Setup.cap-size; picked(i) => { Setup.pick("caption_size", i); } } }
+                if Setup.captions: SettingRow { label: "Place"; Segmented { options: Setup.cap-places; selected: Setup.cap-place; picked(i) => { Setup.pick("caption_position", i); } } }
+            }
+            Rectangle { height: 30px; }
+            Heading { text: "Sound"; }
+            Rectangle { height: 12px; }
+            Card {
+                SettingRow { first: true; label: "Voice"; ValueLink { text: Setup.voice; clicked(x, y) => { Setup.choose("voice", x, y); } } }
+                SettingRow { label: "Speed"; Segmented { options: Setup.speeds; selected: Setup.speed; picked(i) => { Setup.pick("voice_speed", i); } } }
+                SettingRow { label: "Hear the voice";
+                    LinkButton { glyph: "\u{e768}"; text: Board.sound == "making" ? "Getting the voice ready..." : "Play a sample"; enabled: Board.sound == ""; clicked => { Board.hear(-1); } } }
+            }
+            Rectangle { height: 30px; }
+            Heading { text: "AI pictures"; }
+            Rectangle { height: 12px; }
+            looks := Rectangle {
+                property <int> cols: max(1, Math.floor((self.width + 14px) / 104px));
+                height: Math.ceil(Setup.looks.length / cols) * 200px;
+                for l[i] in Setup.looks: Rectangle {
+                    x: Math.mod(i, looks.cols) * 104px; y: Math.floor(i / looks.cols) * 200px; width: 90px; height: 190px;
+                    accessible-role: radio-button;
+                    accessible-label: l.name;
+                    accessible-checked: i == Setup.look;
+                    Rectangle {
+                        y: 0; height: 160px; border-radius: 10px; clip: true; background: Theme.card;
+                        Image { width: 100%; height: 100%; source: l.pic; image-fit: cover; }
+                        Rectangle { border-radius: 10px; border-width: i == Setup.look ? 3px : 0px; border-color: Theme.ink; }
+                        if i == Setup.look: Rectangle { x: parent.width - 26px; y: 7px; width: 19px; height: 19px; border-radius: 10px; background: Theme.fill;
+                            Glyph { text: "\u{e73e}"; font-size: 10px; color: #FFFFFF; } }
+                    }
+                    Text { y: 166px; width: 100%; text: l.name; font-size: 11px; horizontal-alignment: center; color: i == Setup.look ? Theme.ink : Theme.muted; overflow: elide; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Setup.pick("ai_images_look", i); } }
+                }
+            }
+            Text { text: Setup.look-hint; font-size: 12px; color: Theme.dim; wrap: word-wrap; }
+            Rectangle { height: 14px; }
+            Card {
+                SettingRow { first: true; label: "Who the story is about"; line: "So the same person is drawn in every scene";
+                    Field { width: 320px; text <=> Setup.hero; hint: "a young woman with red hair, green jacket"; edited(t) => { Setup.hero-edited(t); } } }
+                SettingRow { label: "Picture quality"; ValueLink { text: Setup.quality; clicked(x, y) => { Setup.choose("ai_images_speed", x, y); } } }
+                SettingRow { label: "New pictures"; line: "Every AI picture is drawn again, a little different";
+                    LinkButton { text: "Draw them again"; clicked => { Setup.new-pictures(); } } }
+            }
+            Rectangle { height: 30px; }
+            Heading { text: "Making it"; }
+            Rectangle { height: 12px; }
+            Card {
+                SettingRow { first: true; label: "Versions"; line: "Two versions with different clips, to pick the better one";
+                    Segmented { options: ["1", "2"]; selected: Setup.versions - 1; picked(i) => { Setup.pick("versions", i); } } }
+                SettingRow { label: "Both shapes"; line: Setup.shape == 0 ? "Also make it wide, saved next to it" : "Also make it tall, saved next to it";
+                    Switch { label: "Both shapes"; on: Setup.both; toggled(on) => { Setup.flip("both_shapes", on); } } }
+            }
+            Rectangle { height: 18px; }
+            Text { text: Setup.estimate; font-size: 13px; wrap: word-wrap; color: Setup.warning ? (Theme.dark ? #FFC24D : #9A5B00) : Theme.muted; }
+        }
+    }
+    VerticalLayout {
+        width: 270px; alignment: start; spacing: 12px;
+        Rectangle {
+            height: Setup.shape == 0 ? max(180px, min(480px, root.room - 420px)) : 152px;
+            width: Setup.shape == 0 ? self.height * 9 / 16 : 270px;
+            border-radius: 12px; clip: true; background: Theme.card;
+            Image { width: 100%; height: 100%; source: Setup.sample; image-fit: cover; }
+        }
+        Text { text: "How it will look: shape and captions as chosen here."; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+    }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+component LogTab inherits VerticalLayout {
+    vertical-stretch: 1; spacing: 12px;
+    HorizontalLayout {
+        spacing: 22px;
+        Heading { text: "What happened while it was made"; vertical-alignment: center; horizontal-stretch: 1; }
+        LinkButton { glyph: "\u{e8c8}"; text: "Copy"; enabled: Board.log != ""; clicked => { lines.copy-all(); Board.copied(); } }
+        LinkButton { glyph: "\u{e74d}"; text: "Clear"; enabled: Board.log != ""; clicked => { Board.clear-log(); } }
+    }
+    lines := TextBox { vertical-stretch: 1; read-only: true; mono: true; follow: true; text: Board.log; hint: "Nothing yet. Each step is written here while the video is made."; }
+}
+
+// the script as text: one the user already has, or one with a mistake in it
+component ScriptView inherits VerticalLayout {
+    spacing: 0px; vertical-stretch: 1;
+    HorizontalLayout { alignment: start; LinkButton { text: "‹ Storyboard"; clicked => { Board.leave-script(); } } }
+    Rectangle { height: 8px; }
+    PageTitle { text: Board.script-title; }
+    Rectangle { height: 4px; }
+    Text { text: "Each scene has a Visual line (what is on screen) and a Voice line (what is said). A Card line is optional."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+    Rectangle { height: 18px; }
+    if Board.mistake != "": Rectangle {
+        border-radius: 12px; background: Theme.card;
+        HorizontalLayout {
+            padding: 16px; spacing: 12px;
+            Glyph { text: "\u{e783}"; font-size: 17px; color: Theme.red; width: 22px; }
+            Text { text: Board.mistake; font-size: 13px; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+            if Board.plain: VerticalLayout { alignment: center; MainButton { text: "Make a video from this text"; clicked => { Board.use-as-text(Board.script); } } }
+        }
+    }
+    if Board.mistake != "": Rectangle { height: 14px; }
+    TextBox { vertical-stretch: 1; mono: true; text <=> Board.script; hint: "Visual: a beehive in the sun\nVoice: One jar of honey takes two million flowers."; }
+    Rectangle { height: 16px; }
+    HorizontalLayout {
+        alignment: end; spacing: 12px;
+        BigButton { main: false; text: "Choose a file"; clicked => { Board.script-file(); } }
+        BigButton { text: "Open in Storyboard"; clicked => { Board.use-script(Board.script); } }
+    }
+}
+
+export component BoardPage inherits VerticalLayout {
+    in property <length> room;   // the window's height: the big picture shrinks on a small screen
+    callback stop();
+    callback show-in-folder();
+    property <bool> busy: Job.state == "running" || Job.state == "waiting";
+    property <bool> has: Board.view == "opening" || Board.view == "scenes";
+    padding-left: 26px; padding-right: 30px; padding-top: 22px; padding-bottom: 22px;
+    spacing: 0px;
+    if Board.view == "": VerticalLayout {
+        alignment: center; spacing: 0px; vertical-stretch: 1;
+        HorizontalLayout { alignment: center; Glyph { text: "\u{e8fd}"; font-size: 40px; color: Theme.ink; } }
+        Rectangle { height: 16px; }
+        HorizontalLayout { alignment: center; PageTitle { text: "No video open"; } }
+        Rectangle { height: 6px; }
+        HorizontalLayout { alignment: center; Text { text: Board.note != "" ? Board.note : "Write one from your text, or open a script you already have."; font-size: 13px; color: Theme.muted; } }
+        Rectangle { height: 28px; }
+        HorizontalLayout { alignment: center; spacing: 14px;
+            BigButton { main: false; text: "Open a script"; clicked => { Board.open-script(); } }
+            BigButton { text: "Write from text"; clicked => { Board.write-new(); } } }
+    }
+    if Board.view == "script": ScriptView { }
+    if root.has: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1; alignment: center; spacing: 2px;
+            PageTitle { text: Board.title; overflow: elide; }
+            Text { text: Board.meta; font-size: 13px; color: Theme.muted; }
+        }
+        VerticalLayout { alignment: center; RoundButton { glyph: "\u{e7a7}"; label: "Undo"; enabled: Board.can-undo; clicked => { Board.undo(false); } } }
+        VerticalLayout { alignment: center; RoundButton { glyph: "\u{e7a6}"; label: "Redo"; enabled: Board.can-redo; clicked => { Board.undo(true); } } }
+        VerticalLayout { alignment: center; dots := RoundButton { glyph: "\u{e712}"; label: "More"; clicked => { Board.head-menu(dots.absolute-position.x + dots.width, dots.absolute-position.y + 48px); } } }
+        VerticalLayout { alignment: center; BigButton { text: root.busy ? "Making it..." : "Make video"; enabled: !root.busy; clicked => { Board.make(); } } }
+    }
+    if root.has: Rectangle { height: 14px; }
+    if root.has: HorizontalLayout {
+        alignment: start;
+        Segmented { options: ["Scenes", "Video settings", "Thumbnail", "Log"]; selected: Board.tab; picked(i) => { Board.pick-tab(i); } }
+    }
+    if root.has && Job.state != "": Rectangle { height: 16px; }
+    if root.has && Job.state != "": JobCard {
+        vertical-stretch: 0;   // the rest of the page keeps its room
+        stop => { root.stop(); } show-in-folder => { root.show-in-folder(); }
+    }
+    if root.has: Rectangle { height: 18px; }
+    if root.has && Board.tab <= 1: Strip { }
+    if root.has && Board.tab <= 1: Text { height: 26px; text: "Drag the edge of a picture to make that scene longer or shorter. Double-click it: automatic again."; font-size: 11px; color: Theme.dim; vertical-alignment: center; overflow: elide; }
+    if root.has && Board.tab <= 1: Rectangle { height: 6px; }
+    if root.has && Board.tab == 0: ScenesTab { room: root.room; }
+    if root.has && Board.tab == 1: SettingsTab { room: root.room; }
+    if root.has && Board.tab == 2: ThumbTab { short: root.room < 760px; }
+    if root.has && Board.tab == 3: LogTab { }
+}

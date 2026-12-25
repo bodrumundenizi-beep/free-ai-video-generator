@@ -431,7 +431,6 @@ def taskbar_menu(place, record, did, stop=lambda: False, sleep=time.sleep,
     spot = taskbar_gap(read(tray)) if tray else None
     if spot is None:
         return 0
-    prior = screen.foreground()
     driver = Driver(None, stop, sleep)
     driver.click(uiread.Control("", "Pane", None, spot[0] - 1, spot[1] - 1, 2, 2), right=True)
     sleep(SETTLE)
@@ -446,7 +445,7 @@ def taskbar_menu(place, record, did, stop=lambda: False, sleep=time.sleep,
     sleep(0.8)
     driver.click(item)
     did(f"Right-click an empty spot on the taskbar, then pick {item.name}.", item)
-    # Not skipping ``prior``: Task Manager runs with admin rights, so the copy opened while
+    # Not skipping the window that was in front: Task Manager runs with admin rights, so the copy opened while
     # planning can't be closed by the app, and the menu brings that same window back (2026-10-26).
     return wait_front({tray}, sleep=sleep)
 

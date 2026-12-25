@@ -37,7 +37,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 
-from . import writer
+from . import igpu, writer
 from .cutout import flatten   # a see-through photo goes on white, not on what is hidden
 from .footage import Stopped
 from .writer import Model
@@ -520,6 +520,8 @@ def graphics(run=subprocess.run) -> str:
 
 def _launch(args, log_path, affinity: int = 0):
     """Start the program with no window of its own; what it says goes to ``log_path``."""
+    if igpu.ON:   # the built-in graphics test version
+        igpu.check_program(args[0], "AI pictures")
     with open(log_path, "wb") as log:
         process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
                                    stdin=subprocess.DEVNULL, cwd=os.path.dirname(args[0]),

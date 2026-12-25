@@ -59,7 +59,7 @@ def run_ffmpeg(args, stdin: bytes | None = None) -> subprocess.CompletedProcess:
     result = subprocess.run(
         [ffmpeg_exe(), "-hide_banner", "-nostdin", *args] if stdin is None
         else [ffmpeg_exe(), "-hide_banner", *args],
-        input=stdin, capture_output=True, creationflags=flags,
+        input=stdin, capture_output=True, creationflags=flags, check=False,
     )
     if result.returncode != 0:
         tail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-3:]

@@ -1,0 +1,1 @@
+This is a test build of AI Video Studio. It does not look for updates and is not counted.

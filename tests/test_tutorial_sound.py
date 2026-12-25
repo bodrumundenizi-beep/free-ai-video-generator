@@ -46,7 +46,7 @@ def test_lines_never_overlap(tmp_path):
     timeline = reference()
     say = tone_say(str(tmp_path), seconds=4.5)     # longer than a step: the next one waits
     _track, spoken = sound.voice_track(timeline, say, timeline["length"])
-    for (a0, a1), (b0, _b1) in zip(spoken, spoken[1:]):
+    for (_a0, a1), (b0, _b1) in zip(spoken, spoken[1:]):
         assert b0 >= a1 + sound.GAP - 1e-6
 
 

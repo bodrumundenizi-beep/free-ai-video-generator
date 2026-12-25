@@ -155,7 +155,7 @@ def make(recording: str, speaker_factory=None) -> dict:
     write_wav(reference, samples[: int(cut * rate)], rate)
     made = {"reference": reference, "text": " ".join(SENTENCES[:count]),
             "seconds": round(cut, 1), "sentences": count,
-            "key": hashlib.sha1(open(reference, "rb").read()).hexdigest()}
+            "key": hashlib.sha1(open(reference, "rb").read(), usedforsecurity=False).hexdigest()}
     with open(os.path.join(MY_FOLDER, VOICE_FILE), "w", encoding="utf-8") as fh:
         json.dump(made, fh)
     _voice = made

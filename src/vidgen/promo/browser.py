@@ -20,6 +20,7 @@ import tempfile
 import time
 import urllib.request
 
+from .. import igpu
 from ..footage import Stopped
 from . import webhost
 
@@ -33,6 +34,8 @@ CANDIDATES = (   # (name, path below one of the program folders)
     ("Vivaldi", r"Vivaldi\Application\vivaldi.exe"),
 )
 START_TIMEOUT = 20.0
+RENDERER = ("(() => { const g = document.createElement('canvas').getContext('webgl'); if (!g) return ''; const e = "
+            "g.getExtension('WEBGL_debug_renderer_info'); return String(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); })()")
 
 
 class BrowserError(Exception):
@@ -141,6 +144,9 @@ class Browser:
             args.insert(2, "--disable-gpu")
         elif self.strong:   # a laptop with two chips gives browsers the power-saving one unless asked
             args.insert(2, "--force_high_performance_gpu")
+        if igpu.ON and self.gpu:   # the built-in graphics test version: this chip or none
+            args[2:2] = igpu.browser_args()
+            args = [a for a in args if a != "--force_high_performance_gpu"]
         if self.name == WEBVIEW2:
             args = webhost.command(port)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -164,6 +170,12 @@ class Browser:
         self.ws = _Socket(url)
         self.call("Emulation.setDeviceMetricsOverride", width=self.width, height=self.height,
                   deviceScaleFactor=1, mobile=False)
+        if igpu.ON and self.gpu:
+            try:
+                igpu.check_browser(self.evaluate(RENDERER))
+            except BaseException:
+                self.close()   # __exit__ doesn't run when __enter__ fails
+                raise
         return self
 
     def __exit__(self, *exc):

@@ -18,11 +18,23 @@ portable ZIP redistribute the components below, each under its own licence.
 | [TAEF1](https://huggingface.co/madebyollin/taef1) (bundled model, by Ollin Boer Bohan) | MIT | Tiny decoder that finishes AI pictures faster; licence in `_internal/taef1` |
 | [pywinstyles](https://github.com/Akascape/py-win-styles) | MIT | Mica backdrop |
 | [three.js](https://github.com/mrdoob/three.js) r160 (bundled) | MIT | Draws the 3D what-if videos, see below |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) people and motions (bundled) | MIT | The people in the 3D what-if videos; licence in `_internal/vidgen/explainer/people` |
 | [LettuceDetect](https://github.com/KRLabsOrg/LettuceDetect) (downloaded model) | MIT | The what-if fact checker, see below |
 | [Poly Haven](https://polyhaven.com) textures (downloaded when a video needs them) | CC0 | Real wall and floor textures in the 3D what-if videos; hosted on this project's `textures-v1` release |
+| [Poly Haven](https://polyhaven.com) 360° photos and 3D models (downloaded when a video needs them) | CC0 | The photo places of the 3D what-if videos; hosted on this project's `places-v1` release |
+| Cars of the "busy street" place, from [Objaverse](https://objaverse.allenai.org)/Sketchfab (downloaded when a video needs them) | CC-BY 4.0 | Each author is named in the place's `place.json` and in the `.credits.txt` saved beside every video that shows them |
+| The classroom photo of the "lecture room" place: Lauri Veerde / Tallinn University of Technology, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tallinn_University_of_Technology_360_-_rakenduslik_majandusteadus.jpg) (downloaded when a video needs it; cropped) | CC BY-SA 4.0 | Named in the place's `place.json` and in the `.credits.txt` saved beside every video that shows it |
 | [Tokenizers](https://github.com/huggingface/tokenizers) | Apache-2.0 | Reads the fact checker's word list |
 | [FFmpeg](https://ffmpeg.org/) (bundled binary) | **GPL-3.0** | See below |
 | [Pillow](https://python-pillow.org/), [NumPy](https://numpy.org/) | MIT-CMU / BSD-3-Clause | Pulled in by MoviePy |
+
+## The app's window: Slint (Slint Royalty-free License 2.0) and serde_json (MIT or Apache 2.0)
+
+Since 5.8 the window is written in Rust with [Slint](https://slint.dev) by SixtyFPS GmbH, used under
+the Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0. As it asks, Settings >
+Help shows "Made with Slint". The Rust libraries built into the app, with their versions, are
+listed in `shell/Cargo.lock`; they are under permissive licences (MIT, Apache 2.0, BSD, Zlib,
+Unicode and similar).
 
 ## edge-tts (LGPL-3.0)
 
@@ -216,6 +228,9 @@ WebView2 SDK libraries that pywebview ships (`Microsoft.Web.WebView2.Core.dll`,
 The 3D places, people and moving parts are drawn by **[three.js](https://threejs.org)** r160
 (MIT, Copyright 2010-2023 Three.js Authors), which ships inside the app in
 `_internal/vidgen/explainer/lib`. The places themselves (`kit/`) are this project's own code.
+
+The people and how they move come from the **[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)**
+avatar library (MIT, Copyright (c) 2020 Microsoft), converted and shortened for this app.
 
 The facts each what-if is written from are sentences from **[Wikipedia](https://www.wikipedia.org)**
 articles (CC BY-SA 4.0). The app looks them up when a what-if is written and names the articles

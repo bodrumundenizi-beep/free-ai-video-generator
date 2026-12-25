@@ -9,6 +9,9 @@ requests==2.34.2
 edge-tts==7.2.8
 # Runs the offline voice's model (vidgen/localvoice.py).
 onnxruntime==1.31.0
+# The what-if fact checker (vidgen/factcheck.py) reads its word list with it. 5.7.0 shipped
+# without it, so the checker was silently off.
+tokenizers==0.23.2
 imageio-ffmpeg==0.6.0
 pywinstyles==1.8
 # Imported directly by the engine (frame maths, Ken Burns resampling), so pinned

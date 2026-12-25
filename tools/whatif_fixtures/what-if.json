@@ -1,0 +1,284 @@
+{
+"{\"action\": \"query\", \"exintro\": 1, \"exlimit\": \"max\", \"explaintext\": 1, \"format\": \"json\", \"prop\": \"extracts\", \"redirects\": 1, \"titles\": \"If|If\\u2014|If....|If and only if|What If|Please|Catch Me If You Can\"}": {
+"batchcomplete": "",
+"limits": {
+"extracts": 20
+},
+"query": {
+"pages": {
+"14922": {
+"extract": "In logic and related fields such as mathematics and philosophy, \"if and only if\" (often shortened as \"iff\") states that the truth values of two statements are equal. It is paraphrased by the biconditional, a logical connective between statements.  The biconditional is true in two cases, where either both statements are true or both are false. The connective is biconditional (a statement of material equivalence), and can be likened to the standard material conditional (\"only if\", equal to \"if ... then\") combined with its converse (\"if\"); hence the name. The result is that the truth of either one of the connected statements requires the truth of the other (i.e. either both statements are true, or both are false), though it is controversial whether the connective thus defined is properly rendered by the English \"if and only if\"—with its pre-existing meaning. For example, P if and only if Q means that P is true whenever Q is true, and the only case in which P is true is if Q is also true, whereas in the case of P if Q, there could be other scenarios where P is true and Q is false.\nIn writing, phrases commonly used as alternatives to P \"if and only if\" Q include: \"P exactly when Q\" and \"P just if Q\". Some authors regard \"iff\" as unsuitable in formal writing; others consider it a \"borderline case\" and tolerate its use. In logical formulae, logical symbols, such as ↔ and ⇔, are used instead of these phrases; see § Notation below.",
+"ns": 0,
+"pageid": 14922,
+"title": "If and only if"
+},
+"1957321": {
+"extract": "What If may refer to:",
+"ns": 0,
+"pageid": 1957321,
+"title": "What If"
+},
+"215873": {
+"extract": "Catch Me If You Can is a 2002 American biographical black comedy crime film directed and produced by Steven Spielberg and starring Leonardo DiCaprio and Tom Hanks with Christopher Walken, Martin Sheen, Nathalie Baye, Amy Adams and James Brolin in supporting roles. The screenplay by Jeff Nathanson is based on the semi-autobiographical book by Frank Abagnale Jr., who claims that prior to his 19th birthday, he successfully performed cons worth millions of dollars by posing as a Pan American World Airways pilot, a Georgia doctor, and a Louisiana parish prosecutor. However, the truth of his story has since been heavily disputed.\nA movie version of Abagnale's book was contemplated soon after it was published in 1980 but began in earnest in 1997 when Spielberg's DreamWorks bought the film rights. David Fincher, Gore Verbinski, Lasse Hallström, Miloš Forman and Cameron Crowe were all considered to direct the film before Spielberg decided to direct it himself. Filming took place from February to May 2002.\nThe film opened on December 25, 2002, to major critical and commercial success, grossing $352 million worldwide. At the 75th Academy Awards, Christopher Walken and John Williams were nominated for Best Supporting Actor and Best Original Score, respectively.",
+"ns": 0,
+"pageid": 215873,
+"title": "Catch Me If You Can"
+},
+"272369": {
+"extract": "If most often means:\n\nIf (preposition), used in English conditional sentences\nIf (subordinator), used for English subordinate interrogative clauses\nIf or IF may also refer to:",
+"ns": 0,
+"pageid": 272369,
+"title": "If"
+},
+"335553": {
+"extract": "\"If—\" is a poem by the English poet Rudyard Kipling (1865–1936), written as a tribute to Leander Starr Jameson. It is a literary example of Victorian-era values. The poem, first published in Rewards and Fairies (1910) following the story \"Brother Square-Toes\", is written in the form of paternal advice to the poet's son, John.",
+"ns": 0,
+"pageid": 335553,
+"title": "If—"
+},
+"612840": {
+"extract": "If.... (stylized as if....) is a 1968 British satirical film produced and directed by Lindsay Anderson, and starring Malcolm McDowell in his film debut as the character Mick Travis, who appeared in two further Anderson films. Other actors include  Richard Warwick, Christine Noonan, David Wood, and Robert Swann. A biting satire of English public school life, the film follows a group of pupils who stage a savage insurrection at a boys' boarding school. The film is notable for jumpstarting McDowell's and Anderson's careers as well as using black-and-white and colour switches throughout the film along with blending surrealist dreamlike sequences and realistic elements. Director Stephen Frears worked as an assistant director to Anderson on this film.\nUpon release, If.... received critical acclaim, with praise for its powerful and accurate depiction of the British public school system. It continues to be considered one of the greatest British films of the 20th century for its portrayal of youthful rebellion.",
+"ns": 0,
+"pageid": 612840,
+"title": "If...."
+},
+"63658677": {
+"extract": "Please is a word used in the English language to indicate politeness and respect while making a request. Derived from shortening the phrase \"if you please\" or \"if it please(s) you\", the term has taken on substantial nuance based on its intonation and the relationship between the persons between whom it is used. In much of the Western world, use of the word is considered proper etiquette, and parents and authority figures often imprint upon children the importance of saying \"please\" when asking for something from an early age, leading to the description of the term as \"the magic word\".",
+"ns": 0,
+"pageid": 63658677,
+"title": "Please"
+}
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"list\": \"search\", \"srlimit\": 6, \"srsearch\": \"if\"}": {
+"batchcomplete": "",
+"continue": {
+"continue": "-||",
+"sroffset": 6
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 272369,
+"size": 6714,
+"snippet": "Look up <span class=\"searchmatch\">if</span> in Wiktionary, the free dictionary. <span class=\"searchmatch\">If</span> most often means: <span class=\"searchmatch\">If</span> (preposition), used in English conditional sentences <span class=\"searchmatch\">If</span> (subordinator), used for",
+"timestamp": "2026-10-20T17:42:59Z",
+"title": "If",
+"wordcount": 797
+},
+{
+"ns": 0,
+"pageid": 335553,
+"size": 13000,
+"snippet": "&quot;<span class=\"searchmatch\">If</span>—&quot; is a poem by the English poet Rudyard Kipling (1865–1936), written as a tribute to Leander Starr Jameson. It is a literary example of Victorian-era",
+"timestamp": "2026-10-27T10:14:42Z",
+"title": "If—",
+"wordcount": 1442
+},
+{
+"ns": 0,
+"pageid": 612840,
+"size": 25708,
+"snippet": "<span class=\"searchmatch\">If</span>.... (stylized as <span class=\"searchmatch\">if</span>....) is a 1968 British satirical film produced and directed by Lindsay Anderson, and starring Malcolm McDowell in his film debut",
+"timestamp": "2026-12-05T23:17:44Z",
+"title": "If....",
+"wordcount": 2864
+},
+{
+"ns": 0,
+"pageid": 14922,
+"size": 16446,
+"snippet": "In logic and related fields such as mathematics and philosophy, &quot;<span class=\"searchmatch\">if</span> and only <span class=\"searchmatch\">if</span>&quot; (often shortened as &quot;iff&quot;) states that the truth values of two statements",
+"timestamp": "2026-11-01T05:45:46Z",
+"title": "If and only if",
+"wordcount": 1844
+},
+{
+"ns": 0,
+"pageid": 69880978,
+"size": 36445,
+"snippet": "<span class=\"searchmatch\">IF</span> (also marketed as Imaginary Friends in some regions) is a 2024 American live-action animated fantasy comedy film written and directed by John Krasinski",
+"timestamp": "2026-11-05T16:14:55Z",
+"title": "IF (film)",
+"wordcount": 3444
+},
+{
+"ns": 0,
+"pageid": 215873,
+"size": 56993,
+"snippet": "Catch Me <span class=\"searchmatch\">If</span> You Can is a 2002 American biographical black comedy crime film directed and produced by Steven Spielberg and starring Leonardo DiCaprio and",
+"timestamp": "2026-11-29T03:08:00Z",
+"title": "Catch Me If You Can",
+"wordcount": 4964
+}
+],
+"searchinfo": {
+"suggestion": "is",
+"suggestionsnippet": "is",
+"totalhits": 1532857
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"list\": \"search\", \"srlimit\": 8, \"srsearch\": \"if\"}": {
+"batchcomplete": "",
+"continue": {
+"continue": "-||",
+"sroffset": 8
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 272369,
+"size": 6714,
+"snippet": "Look up <span class=\"searchmatch\">if</span> in Wiktionary, the free dictionary. <span class=\"searchmatch\">If</span> most often means: <span class=\"searchmatch\">If</span> (preposition), used in English conditional sentences <span class=\"searchmatch\">If</span> (subordinator), used for",
+"timestamp": "2026-10-20T17:42:59Z",
+"title": "If",
+"wordcount": 797
+},
+{
+"ns": 0,
+"pageid": 335553,
+"size": 13000,
+"snippet": "&quot;<span class=\"searchmatch\">If</span>—&quot; is a poem by the English poet Rudyard Kipling (1865–1936), written as a tribute to Leander Starr Jameson. It is a literary example of Victorian-era",
+"timestamp": "2026-10-27T10:14:42Z",
+"title": "If—",
+"wordcount": 1442
+},
+{
+"ns": 0,
+"pageid": 612840,
+"size": 25708,
+"snippet": "<span class=\"searchmatch\">If</span>.... (stylized as <span class=\"searchmatch\">if</span>....) is a 1968 British satirical film produced and directed by Lindsay Anderson, and starring Malcolm McDowell in his film debut",
+"timestamp": "2026-12-05T23:17:44Z",
+"title": "If....",
+"wordcount": 2864
+},
+{
+"ns": 0,
+"pageid": 14922,
+"size": 16446,
+"snippet": "In logic and related fields such as mathematics and philosophy, &quot;<span class=\"searchmatch\">if</span> and only <span class=\"searchmatch\">if</span>&quot; (often shortened as &quot;iff&quot;) states that the truth values of two statements",
+"timestamp": "2026-11-01T05:45:46Z",
+"title": "If and only if",
+"wordcount": 1844
+},
+{
+"ns": 0,
+"pageid": 69880978,
+"size": 36445,
+"snippet": "<span class=\"searchmatch\">IF</span> (also marketed as Imaginary Friends in some regions) is a 2024 American live-action animated fantasy comedy film written and directed by John Krasinski",
+"timestamp": "2026-11-05T16:14:55Z",
+"title": "IF (film)",
+"wordcount": 3444
+},
+{
+"ns": 0,
+"pageid": 1957321,
+"size": 5782,
+"snippet": "Look up what <span class=\"searchmatch\">if</span> in Wiktionary, the free dictionary. What <span class=\"searchmatch\">If</span> may refer to: What <span class=\"searchmatch\">If</span>, a 2006 TV film starring Niall Buggy What <span class=\"searchmatch\">If</span>... (2010 film), an American",
+"timestamp": "2026-12-09T14:19:15Z",
+"title": "What If",
+"wordcount": 685
+},
+{
+"ns": 0,
+"pageid": 63658677,
+"size": 10643,
+"snippet": "respect while making a request. Derived from shortening the phrase &quot;<span class=\"searchmatch\">if</span> you please&quot; or &quot;<span class=\"searchmatch\">if</span> it please(s) you&quot;, the term has taken on substantial nuance based",
+"timestamp": "2026-07-06T10:24:12Z",
+"title": "Please",
+"wordcount": 1384
+},
+{
+"ns": 0,
+"pageid": 215873,
+"size": 56993,
+"snippet": "Catch Me <span class=\"searchmatch\">If</span> You Can is a 2002 American biographical black comedy crime film directed and produced by Steven Spielberg and starring Leonardo DiCaprio and",
+"timestamp": "2026-11-29T03:08:00Z",
+"title": "Catch Me If You Can",
+"wordcount": 4964
+}
+],
+"searchinfo": {
+"suggestion": "is",
+"suggestionsnippet": "is",
+"totalhits": 1533609
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"ppprop\": \"disambiguation\", \"prop\": \"pageprops\", \"redirects\": 1, \"titles\": \"What_if_earth_was_100_times_larger|What_if_earth_was_100_times_smaller\"}": {
+"batchcomplete": "",
+"query": {
+"normalized": [
+{
+"from": "What_if_earth_was_100_times_larger",
+"to": "What if earth was 100 times larger"
+},
+{
+"from": "What_if_earth_was_100_times_smaller",
+"to": "What if earth was 100 times smaller"
+}
+],
+"pages": {
+"-1": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times larger"
+},
+"-2": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times smaller"
+}
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"ppprop\": \"disambiguation\", \"prop\": \"pageprops\", \"redirects\": 1, \"titles\": \"What_if_earth_was_100_times_larger|What_if_earth_was_100_times_smaller|What_if_earth_was_100_times_heavier|What_if_earth_was_100_times_lighter\"}": {
+"batchcomplete": "",
+"query": {
+"normalized": [
+{
+"from": "What_if_earth_was_100_times_larger",
+"to": "What if earth was 100 times larger"
+},
+{
+"from": "What_if_earth_was_100_times_smaller",
+"to": "What if earth was 100 times smaller"
+},
+{
+"from": "What_if_earth_was_100_times_heavier",
+"to": "What if earth was 100 times heavier"
+},
+{
+"from": "What_if_earth_was_100_times_lighter",
+"to": "What if earth was 100 times lighter"
+}
+],
+"pages": {
+"-1": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times larger"
+},
+"-2": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times smaller"
+},
+"-3": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times heavier"
+},
+"-4": {
+"missing": "",
+"ns": 0,
+"title": "What if earth was 100 times lighter"
+}
+}
+}
+}
+}

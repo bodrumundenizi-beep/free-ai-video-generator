@@ -1,0 +1,152 @@
+// The Thumbnails page: every video's thumbnail and the free ones, by shape; and a free one open in the editor
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Glyph, BigButton, LinkButton, RoundButton, PageTitle, Heading, Field } from "base.slint";
+import { Thumb, ThumbTab } from "thumb.slint";
+
+export struct ThumbCard { key: string, title: string, info: string, tag: string, picture: string, has: bool }
+
+export global Gallery {
+    in property <[ThumbCard]> wide;
+    in property <[ThumbCard]> tall;
+    in property <bool> loaded;
+    in property <int> total;
+    in property <string> told;
+    in property <string> tone;
+    in-out property <string> query;
+    in-out property <length> scroll;
+    callback search(string);
+    callback edit(string);
+    callback menu(string, length, length);
+    callback new(length, length);
+    callback save-menu(length, length);     // the free thumbnail open now
+    pure callback picture(string) -> image;
+}
+
+component Tile inherits Rectangle {
+    in property <ThumbCard> data;
+    in property <length> pic-h;
+    property <bool> over: ta.has-hover || dots.has-hover;
+    Rectangle {
+        x: 0; y: 0; width: 100%; height: root.pic-h; border-radius: 12px; clip: true; background: Theme.card;
+        if root.data.picture != "": Image { width: 100%; height: 100%; source: Gallery.picture(root.data.picture); image-fit: cover; }
+        if root.data.picture == "": Glyph { text: "\u{eb9f}"; font-size: 24px; color: Theme.dim; }
+        Rectangle { background: #FFFFFF; opacity: root.over ? 0.07 : 0; animate opacity { duration: Theme.fast; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button; accessible-label: "Edit " + root.data.title; accessible-action-default => { Gallery.edit(root.data.key); }
+        clicked => { Gallery.edit(root.data.key); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Gallery.menu(root.data.key, self.absolute-position.x + self.mouse-x + 230px, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    Text { x: 0; y: root.pic-h + 10px; width: parent.width - 32px; height: 20px; vertical-alignment: center;
+           text: root.data.title; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; }
+    dots := TouchArea {
+        x: parent.width - 28px; y: root.pic-h + 6px; width: 28px; height: 28px; mouse-cursor: pointer;
+        accessible-role: button; accessible-label: "More for " + root.data.title;
+        accessible-action-default => { self.open(); }
+        function open() { Gallery.menu(root.data.key, self.absolute-position.x + 28px, self.absolute-position.y + 32px); }
+        clicked => { self.open(); }
+        Rectangle { border-radius: 6px; background: dots.has-hover ? Theme.card-hover : transparent; Glyph { text: "\u{e712}"; font-size: 14px; color: root.over ? Theme.text : Theme.dim; } }
+    }
+    HorizontalLayout {
+        x: 0; y: root.pic-h + 33px; height: 20px; width: parent.width; spacing: 8px; alignment: start;
+        if root.data.tag != "Automatic": Rectangle {
+            width: tag.preferred-width + 14px; border-radius: 5px; background: Theme.card;
+            tag := Text { text: root.data.tag; font-size: 11px; color: Theme.ink; vertical-alignment: center; }
+        }
+        Text { text: root.data.tag == "Automatic" ? "Automatic  ·  " + root.data.info : root.data.info; font-size: 11px; color: Theme.dim; vertical-alignment: center;
+               overflow: elide; max-width: root.width - (root.data.tag == "Automatic" ? 0px : 62px); }
+    }
+}
+
+component Shelf inherits Rectangle {   // one shape's thumbnails; only the ones in view are drawn
+    in property <string> title;
+    in property <[ThumbCard]> items;
+    in property <length> least;        // a card is at least this wide
+    in property <float> ratio;         // height for its width
+    in property <length> inner;
+    in property <length> top;          // where the shelf is on the page
+    in property <length> view-h;
+    property <length> gap: 24px;
+    property <int> cols: max(1, floor((inner + gap) / (least + gap)));
+    property <length> card-w: min(least * 1.5, (inner - (cols - 1) * gap) / cols);
+    property <length> step: card-w * ratio + 82px;
+    out property <length> tall: items.length == 0 ? 0px : 34px + ceil(items.length / cols) * step + 10px;
+    width: inner; height: tall;
+    if items.length > 0: Heading { x: 0; y: 0; text: root.title; }
+    for v[i] in root.items: Rectangle {
+        x: mod(i, root.cols) * (root.card-w + root.gap); y: 34px + floor(i / root.cols) * root.step;
+        width: root.card-w; height: root.step - 22px;
+        if root.top + self.y + root.step > -Gallery.scroll - 200px && root.top + self.y < -Gallery.scroll + root.view-h + 200px:
+            Tile { data: v; pic-h: root.card-w * root.ratio; }
+    }
+}
+
+export component ThumbsPage inherits Rectangle {
+    in property <length> room-w;
+    property <length> inner: room-w - 56px;
+    property <bool> tight: inner < 700px;
+    VerticalLayout {
+        padding-left: 26px; padding-top: 22px;
+        Rectangle {
+            height: root.tight ? 116px : 62px;
+            PageTitle { x: 0; y: 0; text: "Thumbnails"; }
+            Text { x: 0; y: 42px; width: root.tight ? root.inner : root.inner - 480px; font-size: 13px; overflow: elide;
+                   color: Gallery.tone == "bad" ? Theme.red : Gallery.told != "" ? Theme.ink : Theme.muted;
+                   text: Gallery.told != "" ? Gallery.told : "Edit a thumbnail, or start a new one"; }
+            Rectangle {
+                width: root.tight ? root.inner - 192px : 260px; height: 38px; x: root.inner - 192px - self.width; y: root.tight ? 70px : 10px;
+                border-radius: 10px; background: Theme.card; border-width: 1px; border-color: find.has-focus ? Theme.ink : transparent;
+                Glyph { x: 12px; text: "\u{e721}"; font-size: 13px; color: Theme.dim; }
+                find := Field { x: 28px; width: parent.width - (Gallery.query != "" ? 62px : 36px); height: 100%; bare: true; hint: "Search titles"; text <=> Gallery.query; edited(t) => { Gallery.search(t); } }
+                if Gallery.query != "": TouchArea {
+                    x: parent.width - 34px; width: 34px; mouse-cursor: pointer;
+                    clicked => { Gallery.query = ""; Gallery.search(""); }
+                    Glyph { text: "\u{e711}"; font-size: 10px; color: parent.has-hover ? Theme.text : Theme.dim; }
+                }
+            }
+            add := BigButton { x: root.inner - self.width; y: root.tight ? 68px : 8px; text: "New thumbnail"; clicked => { Gallery.new(self.absolute-position.x + self.width, self.absolute-position.y + 48px); } }
+        }
+        Rectangle { height: 16px; }
+        if Gallery.loaded && Gallery.wide.length + Gallery.tall.length == 0: Rectangle { height: 70px; Text {
+            x: 0; y: 10px; width: min(root.inner, 640px); wrap: word-wrap; font-size: 13px; color: Theme.muted;
+            text: Gallery.total > 0 ? "Nothing matches that search." : "Make a video first: its thumbnail appears here to change. Or start one of your own with New thumbnail.";
+        } }
+        view := ScrollView {
+            vertical-stretch: 1;
+            content-y <=> Gallery.scroll;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, wide.tall + tall.y - wide.tall + tall.tall + 10px);
+            Rectangle {
+                x: 0; y: 0;
+                wide := Shelf { x: 0; y: 0; title: "Wide  ·  YouTube"; items: Gallery.wide; least: 260px; ratio: 9 / 16; inner: root.inner; top: 0px; view-h: view.visible-height; }
+                tall := Shelf { x: 0; y: wide.tall > 0px ? wide.tall + 12px : 0px; title: "Tall  ·  Shorts, TikTok, Reels"; items: Gallery.tall; least: 160px; ratio: 16 / 9; inner: root.inner; top: self.y; view-h: view.visible-height; }
+            }
+        }
+    }
+}
+
+// a thumbnail that belongs to no video, in the Storyboard's own editor
+export component DeskPage inherits VerticalLayout {
+    in property <length> room;
+    callback back();
+    padding-left: 26px; padding-right: 30px; padding-top: 22px; padding-bottom: 22px;
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1; alignment: center; spacing: 4px;
+            HorizontalLayout { alignment: start; LinkButton { height: 20px; text: "‹ Thumbnails"; clicked => { root.back(); } } }
+            PageTitle { text: Thumb.tall ? "Tall thumbnail" : "Wide thumbnail"; overflow: elide; }
+            if Gallery.told != "": Text { text: Gallery.told; font-size: 13px; color: Gallery.tone == "bad" ? Theme.red : Theme.ink; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; RoundButton { glyph: "\u{e7a7}"; label: "Undo"; enabled: Thumb.can-undo; clicked => { Thumb.act("undo"); } } }
+        VerticalLayout { alignment: center; RoundButton { glyph: "\u{e7a6}"; label: "Redo"; enabled: Thumb.can-redo; clicked => { Thumb.act("redo"); } } }
+        VerticalLayout { alignment: center; save := BigButton { text: "Save as picture"; enabled: Thumb.edited; clicked => { Gallery.save-menu(self.absolute-position.x + self.width, self.absolute-position.y + 48px); } } }
+    }
+    Rectangle { height: 14px; }
+    ThumbTab { short: root.room < 760px; }
+}

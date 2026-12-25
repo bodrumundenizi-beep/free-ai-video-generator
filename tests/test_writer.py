@@ -88,6 +88,7 @@ def session(model, should_stop=None, check=lambda: (True, ""), gpu=False):
 def no_real_files(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(writer, "runtime_path", lambda: "llama-server.exe")
+    monkeypatch.setattr(writer, "_failed_loads", set())
 
 
 # --- the prompt ------------------------------------------------------------------

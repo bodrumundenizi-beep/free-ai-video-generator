@@ -1,0 +1,247 @@
+// 3D what-if and Explain a topic: one page with two faces, and the panels for its place and textures.
+// What is typed and picked belongs to the tab (src/threed.rs).
+import { Theme, Glyph, Heading, Card, SettingRow, Switch, Segmented, ValueLink, LinkButton, QuietButton, MainButton, BigButton, Field, JobCard, Job } from "base.slint";
+import { Head, MadeCard } from "features.slint";
+
+export struct StoryRow { head: string, n: int, text: string, note: string, tone: string, board: string, wrong: bool, facts: string }
+export struct LookTile { key: string, name: string, line: string, pic: image, has-pic: bool, on: bool }
+
+export global Topic {
+    in-out property <string> text;
+    in property <int> long;
+    in property <int> shape;
+    in property <string> place;
+    in property <string> person;
+    in property <string> textures;
+    in property <bool> can-textures;
+    in property <bool> music: true;
+    in property <bool> short;
+    // what was written
+    in property <bool> written;
+    in property <string> asked;          // the question it is the answer to, when another one is typed now
+    in property <[StoryRow]> rows;
+    in property <string> status;
+    in property <string> warn;
+    in property <string> thin;
+    in property <string> sources;
+    in property <string> writer;
+    in property <bool> writer-amber;
+    in property <string> credits;
+    callback edited(string);
+    callback example(string);
+    callback pick(string, int);
+    callback person-menu(length, length);
+    callback open(string);               // "place" or "textures"
+    callback write();
+    callback make();
+    callback play();
+}
+
+// the panel at the right: "place" or "textures"
+export global Looks {
+    in-out property <string> open;
+    in property <bool> explain;
+    in property <bool> busy;
+    in property <[LookTile]> tiles;      // the places with a picture, or the textures
+    in property <[LookTile]> drawn;      // the places drawn by the app
+    in property <[LookTile]> surfaces;
+    in property <string> surface;
+    in property <string> chosen;         // the place that is picked in the panel
+    in property <string> where;          // the place whose textures these are
+    in property <string> credit;
+    in-out property <string> query;
+    callback search(string);
+    callback pick(string);
+    callback pick-surface(string);
+    callback auto();
+    callback use();
+}
+
+component Line inherits VerticalLayout {
+    in property <StoryRow> r;
+    in property <length> w;
+    in property <bool> first;
+    if r.head != "": Text { width: root.w; text: r.head; font-size: 13px; font-weight: 700; color: Theme.ink; wrap: word-wrap; }
+    if r.head == "": Rectangle {
+        height: lines.preferred-height;
+        Text { x: 0; y: 0; width: 24px; text: r.n; font-size: 13px; font-weight: 700; color: r.tone == "warn" ? Theme.warn : Theme.ink; }
+        lines := VerticalLayout {
+            x: 28px; y: 0; width: root.w - 28px; height: self.preferred-height; spacing: 4px; alignment: start;
+            Text { width: root.w - 28px; text: r.text; font-size: 13px; color: r.tone == "warn" ? Theme.warn : r.tone == "dim" ? Theme.muted : Theme.text; wrap: word-wrap; }
+            if r.note != "": Text { width: root.w - 28px; text: r.note; font-size: 12px; color: r.tone == "warn" ? Theme.warn : Theme.dim; wrap: word-wrap; }
+            if r.board != "": Text { width: root.w - 28px; text: r.board; font-size: 12px; color: r.wrong ? Theme.warn : Theme.ink; wrap: word-wrap; }
+            if r.facts != "": Text { width: root.w - 28px; text: r.facts; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+        }
+    }
+}
+
+export component TopicPage inherits VerticalLayout {
+    in property <bool> explain;
+    in property <string> back-label;
+    in property <image> pic;
+    in property <length> room-w;
+    callback back();
+    callback stop();
+    callback show-in-folder();
+    property <length> form-w: min(880px, root.room-w - 56px);
+    property <bool> busy: Job.state == "running" || Job.state == "waiting";
+    alignment: start; spacing: 0px;
+    Head { title: root.explain ? "Explain a topic" : "3D what-if"; pic: root.pic; back-label: root.back-label; back => { root.back(); }
+           line: root.explain ? "Ask about anything. The facts come from Wikipedia and Wiktionary, and a 3D presenter explains it step by step on a whiteboard."
+                              : "Type a what-if. The facts come from Wikipedia, the Smart writer works out what would happen from those facts only, and it is acted out in 3D."; }
+    HorizontalLayout { alignment: start; VerticalLayout {
+        width: root.form-w; alignment: start; spacing: 0px;
+        Heading { text: root.explain ? "Your topic" : "Your what-if"; }
+        Rectangle { height: 14px; }
+        Rectangle { height: 46px; border-radius: 12px; background: Theme.card;
+            Field { x: 8px; width: parent.width - 16px; bare: true; text <=> Topic.text; hint: root.explain ? "Why does 0.999... equal 1?" : "What if you got stuck in an elevator?";
+                    edited(t) => { Topic.edited(t); } accepted => { if (!root.busy) { Topic.write(); } } } }
+        Rectangle { height: 8px; }
+        ideas := Rectangle {
+            property <[string]> all: root.explain ? ["Why is the sky blue?", "Hello in Spanish", "How does a fridge work?"]
+                : ["What if you dived too deep?", "What if a driver ran a red light?", "What if you mixed bleach and ammonia?",
+                   "What if your heart beat twice as fast?", "What if an asteroid hit the Earth?", "What if you got lost in the desert?"];
+            property <int> cols: root.form-w > 780px ? 3 : root.form-w > 520px ? 2 : 1;
+            height: Math.ceil(all.length / cols) * 28px;
+            for t[i] in ideas.all: LinkButton { x: Math.mod(i, ideas.cols) * (root.form-w / ideas.cols); y: Math.floor(i / ideas.cols) * 28px; text: t; clicked => { Topic.example(t); } }
+        }
+        Rectangle { height: 30px; }
+        Heading { text: "Options"; }
+        Rectangle { height: 14px; }
+        Card {
+            if !root.explain: SettingRow { first: true; label: "Length"; Segmented { options: ["Short", "Long (~5 min)"]; selected: Topic.long; picked(i) => { Topic.pick("long", i); } } }
+            SettingRow { first: root.explain; label: "Shape"; Segmented { options: ["Tall", "Wide"]; selected: Topic.shape; picked(i) => { Topic.pick("shape", i); } } }
+            SettingRow { label: "Place"; line: root.explain ? "Auto picks a place with room for the whiteboard" : "Auto picks it from the story"; ValueLink { text: Topic.place; clicked => { Topic.open("place"); } } }
+            SettingRow { label: "Person"; line: root.explain ? "Who stands at the whiteboard" : "Nobody is shown in space, inside the body or under the sea"; ValueLink { text: Topic.person; clicked(x, y) => { Topic.person-menu(x, y); } } }
+            SettingRow { label: "Textures"; line: Topic.can-textures ? "What the floor and walls are made of" : "Pick a place first, or write it: then its floor and walls can be changed";
+                if Topic.can-textures: ValueLink { text: Topic.textures; clicked => { Topic.open("textures"); } }
+                if !Topic.can-textures: Text { text: "Auto"; font-size: 13px; color: Theme.dim; } }
+            SettingRow { label: "Music"; Switch { label: "Music"; on: Topic.music; toggled(v) => { Topic.pick("music", v ? 1 : 0); } } }
+            SettingRow { label: "Short \"the facts don't say\" lines"; line: "They can come up a lot"; Switch { label: "Short lines"; on: Topic.short; toggled(v) => { Topic.pick("short", v ? 1 : 0); } } }
+        }
+        if !Topic.written: Rectangle { height: 28px; }
+        if !Topic.written: HorizontalLayout { alignment: end;
+            BigButton { width: 220px; text: root.busy ? "Writing..." : root.explain ? "Write the steps" : "Write the story"; enabled: !root.busy; clicked => { Topic.write(); } } }
+
+        if Topic.written: Rectangle { height: 34px; }
+        if Topic.written: VerticalLayout {
+            spacing: 0px;
+            Heading { text: root.explain ? "The steps" : "What happens"; }
+            Rectangle { height: 8px; }
+            if Topic.asked != "": Text { width: root.form-w; text: "This is for: " + Topic.asked; font-size: 12px; color: Theme.warn; wrap: word-wrap; }
+            Text { width: root.form-w; text: Topic.status; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+            if Topic.warn != "": Text { width: root.form-w; text: Topic.warn; font-size: 12px; color: Theme.warn; wrap: word-wrap; }
+            Rectangle { height: 14px; }
+            Card { VerticalLayout {
+                padding: 18px; spacing: 14px;
+                for r in Topic.rows: Line { r: r; w: root.form-w - 36px; }
+            } }
+            Rectangle { height: 10px; }
+            VerticalLayout {
+                spacing: 4px;
+                if Topic.thin != "": Text { width: root.form-w; text: Topic.thin; font-size: 12px; color: Theme.warn; wrap: word-wrap; }
+                if Topic.sources != "": Text { width: root.form-w; text: Topic.sources; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+                if Topic.writer != "": Text { width: root.form-w; text: Topic.writer; font-size: 11px; color: Topic.writer-amber ? Theme.warn : Theme.dim; wrap: word-wrap; }
+            }
+            Rectangle { height: 28px; }
+            HorizontalLayout { alignment: end; spacing: 10px;
+                BigButton { main: false; width: 160px; text: "Write it again"; enabled: !root.busy; clicked => { Topic.write(); } }
+                BigButton { width: 220px; text: root.busy ? "Making it..." : "Make video"; enabled: !root.busy; clicked => { Topic.make(); } } }
+        }
+        if Job.state != "": Rectangle { height: 24px; }
+        if Job.state != "" && Job.state != "done": JobCard { stop => { root.stop(); } }
+        if Job.state == "done": MadeCard {
+            title: "Your video is ready"; words: Topic.credits; label: "Credits needed"; copy: "Copy credits";
+            line: "Parts of this video are free to use when their makers are named: paste this under the video.";
+            play => { Topic.play(); } show-in-folder => { root.show-in-folder(); }
+        }
+    } }
+}
+
+export component LooksPanel inherits Rectangle {
+    property <bool> places: Looks.open == "place";
+    background: #00000060;
+    TouchArea { clicked => { Looks.open = ""; } scroll-event(e) => { accept } }
+    Rectangle {
+        x: parent.width - self.width - 12px; y: 12px;
+        width: min(560px, parent.width - 24px); height: parent.height - 24px;
+        border-radius: 16px; background: Theme.main; border-width: 1px; border-color: Theme.field-border; clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding: 20px; spacing: 12px;
+            HorizontalLayout {
+                Text { text: root.places ? (Looks.chosen == "" ? "Place" : "Place: " + Looks.chosen) : Looks.where == "" ? "Textures" : "Textures: " + Looks.where; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle {
+                    width: 32px; height: 32px; border-radius: 8px; background: x-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: button; accessible-label: "Close";
+                    Glyph { text: "\u{e711}"; font-size: 12px; color: Theme.muted; }
+                    x-ta := TouchArea { mouse-cursor: pointer; clicked => { Looks.open = ""; } }
+                }
+            }
+            Text { text: root.places ? (Looks.explain ? "Where it is explained. Auto picks a place with room for the whiteboard." : "Where the what-if happens. Auto picks the place from the story.")
+                                     : "What the floor and walls are made of. Auto picks them for the place."; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+            if !root.places && Looks.surfaces.length == 0 && !Looks.busy: Text { text: "This place has no surfaces that can take a texture."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            if !root.places && Looks.surfaces.length > 0: Rectangle {
+                // all of them when there is room; in a small window they scroll, so the textures below stay in view
+                height: min(Looks.surfaces.length * 52px, max(130px, root.height * 0.36)); border-radius: 12px; background: Theme.card; clip: true;
+                Flickable { content-height: Looks.surfaces.length * 52px;
+                for f[i] in Looks.surfaces: Rectangle {
+                    x: 0; y: i * 52px; width: 100%; height: 52px;
+                    background: f.key == Looks.surface ? Theme.nav-selected : s-ta.has-hover ? Theme.card-hover : transparent;
+                    accessible-role: button; accessible-label: f.name;
+                    accessible-action-default => { Looks.pick-surface(f.key); }
+                    if i > 0: Rectangle { x: 14px; y: 0; width: parent.width - 14px; height: 1px; background: Theme.divider; }
+                    Rectangle { x: 10px; width: 36px; height: 36px; border-radius: 6px; clip: true; background: Theme.field;
+                        if !f.has-pic: Glyph { text: "\u{e790}"; font-size: 14px; color: Theme.dim; }
+                        Image { width: 100%; height: 100%; source: f.pic; image-fit: cover; } }
+                    Text { x: 58px; y: 9px; width: parent.width - 140px; text: f.name; font-size: 13px; color: Theme.text; overflow: elide; }
+                    Text { x: 58px; y: 28px; width: parent.width - 140px; text: f.line; font-size: 11px; color: Theme.dim; overflow: elide; }
+                    Text { x: parent.width - self.width - 14px; text: f.key == Looks.surface ? "Choosing" : "Change ›"; font-size: 12px; color: f.key == Looks.surface ? Theme.muted : Theme.ink; }
+                    s-ta := TouchArea { mouse-cursor: pointer; clicked => { Looks.pick-surface(f.key); } }
+                } }
+            }
+            if root.places || Looks.surfaces.length > 0: Field { text <=> Looks.query; hint: root.places ? "Search places: beach, museum, station..." : "Search: wood, tiles, plaster..."; edited(t) => { Looks.search(t); } }
+            view := Flickable {
+                vertical-stretch: 1;
+                property <string> what: Looks.open + Looks.surface + Looks.query;
+                changed what => { self.content-y = 0; }
+                property <int> cols: root.places ? 3 : 4;
+                property <length> cell: (self.width - (cols - 1) * 10px) / cols;
+                property <length> cell-h: (root.places ? cell * 3 / 4 : cell) + 32px;
+                property <length> top: Looks.drawn.length > 0 ? 24px + Math.ceil(Looks.drawn.length / 4) * 38px + 34px : 0px;
+                content-height: max(self.height, top + Math.ceil(Looks.tiles.length / cols) * cell-h);
+                if Looks.drawn.length > 0: Text { x: 0; y: 0; text: "Drawn by the app"; font-size: 12px; color: Theme.dim; }
+                for t[i] in Looks.drawn: Rectangle {
+                    x: Math.mod(i, 4) * ((view.width - 24px) / 4 + 8px); y: 24px + Math.floor(i / 4) * 38px; width: (view.width - 24px) / 4; height: 32px;
+                    border-radius: 8px; background: d-ta.has-hover ? Theme.card-hover : Theme.card; border-width: t.on ? 1px : 0px; border-color: Theme.ink;
+                    accessible-role: button; accessible-label: t.name;
+                    accessible-action-default => { Looks.pick(t.key); }
+                    Text { x: 8px; width: parent.width - 16px; horizontal-alignment: center; text: t.name; font-size: 12px; font-weight: t.on ? 700 : 400; color: t.on ? Theme.ink : Theme.text; overflow: elide; }
+                    d-ta := TouchArea { mouse-cursor: pointer; clicked => { Looks.pick(t.key); } }
+                }
+                if Looks.drawn.length > 0 && Looks.tiles.length > 0: Text { x: 0; y: view.top - 24px; text: "Real places"; font-size: 12px; color: Theme.dim; }
+                for t[i] in Looks.tiles: Rectangle {
+                    x: Math.mod(i, view.cols) * (view.cell + 10px); y: view.top + Math.floor(i / view.cols) * view.cell-h; width: view.cell; height: view.cell-h;
+                    accessible-role: button; accessible-label: t.name;
+                    accessible-action-default => { Looks.pick(t.key); }
+                    Rectangle {
+                        y: 0; height: view.cell-h - 32px; border-radius: 10px; clip: true; background: Theme.card; border-width: t.on || t-ta.has-hover ? 2px : 0px; border-color: Theme.ink;
+                        if !t.has-pic: Glyph { text: t.key == "" ? "\u{e70f}" : "\u{eb9f}"; color: Theme.dim; }
+                        Image { x: t.on || t-ta.has-hover ? 2px : 0px; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.x; source: t.pic; image-fit: cover; }
+                    }
+                    Text { x: 2px; y: view.cell-h - 27px; width: parent.width - (t.on ? 22px : 4px); text: t.name; font-size: 12px; font-weight: t.on ? 700 : 400; color: t.on ? Theme.ink : Theme.text; overflow: elide; }
+                    if t.on: Glyph { x: parent.width - 18px; y: view.cell-h - 26px; text: "\u{e73e}"; font-size: 12px; color: Theme.ink; }
+                    t-ta := TouchArea { mouse-cursor: pointer; clicked => { Looks.pick(t.key); } }
+                }
+                if Looks.tiles.length == 0 && Looks.drawn.length == 0 && (root.places || Looks.surfaces.length > 0): Text {
+                    x: 0; y: 20px; width: 100%; horizontal-alignment: center; text: Looks.busy ? "Loading..." : root.places ? "No place matches." : "No textures match."; font-size: 13px; color: Theme.dim; }
+            }
+            Text { text: Looks.credit; font-size: 11px; color: Theme.dim; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 18px; alignment: end;
+                VerticalLayout { alignment: center; LinkButton { text: "Back to Auto"; clicked => { Looks.auto(); } } }
+                BigButton { text: root.places ? "Use this place" : "Use these"; clicked => { Looks.use(); } }
+            }
+        }
+    }
+}

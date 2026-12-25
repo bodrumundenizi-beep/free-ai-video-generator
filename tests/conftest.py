@@ -16,7 +16,13 @@ atexit.register(shutil.rmtree, _FOLDER, ignore_errors=True)
 
 import pytest  # noqa: E402
 
-from vidgen import keyvault  # noqa: E402
+from vidgen import keyvault, winmap  # noqa: E402
+
+# The tests are about Windows 11's Settings, whatever Windows runs them (GitHub's is a server, with an older number).
+# test_winmap.py has its own set-up for Windows 10.
+winmap.VERSION = "11"
+winmap.PLACES = winmap._on(winmap._parse(winmap._MAP), "11")
+winmap.BY_ID = {place.id: place for place in winmap.PLACES}
 
 # Nor the real Windows Credential Manager: from the start (before any test builds the app),
 # keys go into a dict that each test starts empty. tests/test_keyvault.py's round trip uses

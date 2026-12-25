@@ -17,7 +17,8 @@ or ``app:AppUserModelID``, and flags may hold ``admin`` and ``win10`` / ``win11`
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+import sys
+from dataclasses import dataclass, replace
 
 _MAP = """
 # --- Settings: system -------------------------------------------------------------------------
@@ -38,7 +39,7 @@ energy-recommendations | Energy recommendations | save energy, eco, power recomm
 storage | Storage | disk space, free up space, temporary files, cleanup, full drive, c drive full | ms-settings:storagesense |
 storage-sense | Storage Sense | automatic cleanup, delete temp files automatically, recycle bin auto empty, empty recycle bin automatically, recycle bin empty itself, empty itself, delete old downloads | ms-settings:storagepolicies |
 storage-recommendations | Cleanup recommendations | large files, unused apps, cleanup suggestions | ms-settings:storagerecommendations | win11
-disks | Disks & volumes | partitions, drives, volumes, format drive, rename drive | ms-settings:disksandvolumes |
+disks | Disks & volumes | partitions, drives, volumes, format drive, rename drive | ms-settings:disksandvolumes | win11
 save-locations | Where new content is saved | default save location, save to d drive, downloads location | ms-settings:savelocations |
 multitasking | Multitasking | snap windows, snap layouts, alt tab, shake to minimize, virtual desktops | ms-settings:multitasking |
 clipboard | Clipboard | clipboard history, win v, copy paste history, sync clipboard | ms-settings:clipboard |
@@ -69,7 +70,7 @@ network | Network & internet | internet, connection, network status, data usage 
 wifi | Wi-Fi | wireless, wifi, hidden network, random hardware address | ms-settings:network-wifi |
 known-networks | Known networks | forget network, saved wifi, manage known networks | ms-settings:network-wifisettings |
 ethernet | Ethernet | cable, wired, dns, ip address, metered connection | ms-settings:network-ethernet |
-network-advanced | Advanced network settings | network reset, adapters, data usage, network discovery, sharing | ms-settings:network-advancedsettings |
+network-advanced | Advanced network settings | network reset, adapters, data usage, network discovery, sharing | ms-settings:network-advancedsettings | win11
 hotspot | Mobile hotspot | share internet, tethering, hotspot | ms-settings:network-mobilehotspot |
 airplane | Airplane mode | flight mode, airplane | ms-settings:network-airplanemode |
 vpn | VPN | vpn, private network | ms-settings:network-vpn |
@@ -86,8 +87,8 @@ start | Start | start menu, recommended, recently added, most used, pins | ms-se
 start-folders | Start folders | folders next to power button, settings in start, file explorer in start | ms-settings:personalization-start-places |
 taskbar | Taskbar | taskbar, center icons, align left, widgets, search box, task view, hide taskbar, system tray, combine buttons | ms-settings:taskbar |
 fonts | Fonts | install font, font size, typefaces | ms-settings:fonts |
-text-input | Text input | touch keyboard theme, emoji panel, input | ms-settings:personalization-textinput |
-touch-keyboard | Touch keyboard | on screen keyboard, touch keyboard | ms-settings:personalization-touchkeyboard |
+text-input | Text input | touch keyboard theme, emoji panel, input | ms-settings:personalization-textinput | win11
+touch-keyboard | Touch keyboard | on screen keyboard, touch keyboard | ms-settings:personalization-touchkeyboard | win11
 dynamic-lighting | Dynamic Lighting | rgb, keyboard lights, lighting effects | ms-settings:personalization-lighting | win11
 copilot-key | Copilot key | copilot key, remap copilot key | ms-settings:personalization-textinput-copilot-hardwarekey | win11
 # --- Settings: apps --------------------------------------------------------------------------------
@@ -116,7 +117,7 @@ game-bar | Game Bar | xbox game bar, win g, overlay | ms-settings:gaming-gamebar
 captures | Captures | game clips, record game, screen recording, game dvr | ms-settings:gaming-gamedvr |
 # --- Settings: accessibility -----------------------------------------------------------------------
 text-size | Text size | bigger text, make text bigger, font scaling | ms-settings:easeofaccess-display |
-visual-effects | Visual effects | animations, transparency, scrollbars always visible, dismiss notifications | ms-settings:easeofaccess-visualeffects |
+visual-effects | Visual effects | animations, transparency, scrollbars always visible, dismiss notifications | ms-settings:easeofaccess-visualeffects | win11
 mouse-pointer | Mouse pointer & touch | cursor size, cursor color, bigger mouse pointer | ms-settings:easeofaccess-mousepointer |
 text-cursor | Text cursor | text cursor thickness, cursor indicator | ms-settings:easeofaccess-cursor |
 magnifier | Magnifier | zoom screen, magnify, win plus | ms-settings:easeofaccess-magnifier |
@@ -144,7 +145,7 @@ privacy-inking | Inking & typing personalization | typing data, custom dictionar
 privacy-files | File system access | apps access files, documents access | ms-settings:privacy-broadfilesystemaccess |
 privacy-contacts | Contacts access | contacts permission | ms-settings:privacy-contacts |
 privacy-calendar | Calendar access | calendar permission | ms-settings:privacy-calendar |
-privacy-screenshots | Screenshot access | screenshot permission, screen capture permission | ms-settings:privacy-graphicscaptureprogrammatic |
+privacy-screenshots | Screenshot access | screenshot permission, screen capture permission | ms-settings:privacy-graphicscaptureprogrammatic | win11
 app-diagnostics | App diagnostics | app diagnostic info | ms-settings:privacy-appdiagnostics |
 search-permissions | Search permissions | safe search, search history, cloud search | ms-settings:search-permissions |
 searching-windows | Searching Windows | indexing, enhanced search, search locations | ms-settings:search-moredetails |
@@ -275,8 +276,53 @@ def _parse(text: str) -> list[Place]:
     return places
 
 
-PLACES = _parse(_MAP)
+# What Windows 10 calls these pages (Microsoft's ms-settings list): the name typed into Settings' search and said
+# in the video. And settings that sit on another page there: Ease of Access > Display holds the visual effects.
+_NAMES_10 = {"power": "Power & sleep", "battery-saver": "Battery Saver", "battery-use": "Battery use", "focus": "Focus assist",
+             "notifications": "Notifications & actions", "shared-experiences": "Shared experiences", "installed-apps": "Apps & features",
+             "contrast-themes": "High contrast", "captions": "Closed captions", "phone-link": "Your phone"}
+_WORDS_10 = {"text-size": ("animations", "animation effects", "scrollbars", "always show scrollbars")}
+
+
+def version() -> str:
+    """"10" or "11": which Settings app this PC has."""
+    build = sys.getwindowsversion().build if sys.platform == "win32" else 22000
+    return "11" if build >= 22000 else "10"
+
+
+def _on(places, windows: str) -> list[Place]:
+    """The places as this Windows names them. All of them stay (BY_ID is also used to put things back); a page it
+    doesn't have is left out by ``search`` (``here``)."""
+    if windows != "10":
+        return list(places)
+    out = []
+    for p in places:
+        name, more = _NAMES_10.get(p.id, p.name), _WORDS_10.get(p.id, ())
+        out.append(replace(p, name=name, words=tuple(dict.fromkeys((name.lower(), *p.words, *more)))))
+    return out
+
+
+VERSION = version()
+PLACES = _on(_parse(_MAP), VERSION)
 BY_ID = {place.id: place for place in PLACES}
+
+
+def here(place) -> bool:
+    """Whether this PC's Windows has the page at all (Visual effects is a page of Windows 11 only)."""
+    return place.windows in ("", VERSION)
+
+
+# The groups on the first page of Windows 10's Settings. A page it doesn't have opens that first page instead.
+_HOME_10 = ("devices", "personali", "accounts", "time & language", "gaming", "ease of access", "privacy", "update & security")
+
+
+def landed_on_home(controls) -> bool:
+    """Windows 10: Settings shows its first page instead of the one asked for. (Windows 11 keeps its groups beside
+    every page, so there this can't be told.)"""
+    if VERSION != "10":
+        return False
+    names = [(c.name or "").lower() for c in controls]
+    return "home" not in names and sum(any(n.startswith(g) for n in names) for g in _HOME_10) >= 5
 
 # Pages whose switches the app never flips itself, even for a moment: the screen could go
 # dark, the network or mouse could go away, the PC could need a restart, an account or app
@@ -329,6 +375,8 @@ def search(text: str, n: int = 8) -> list[Place]:
     terms = _terms(text)
     scored = []
     for place in PLACES:
+        if not here(place):
+            continue
         score = 0.0
         # The page's own name asked for as is counts most, stop words and all: "how to change
         # Start" (all stop words) and "Troubleshoot" (lost to troubleshooting-classic) (2026-10-24).

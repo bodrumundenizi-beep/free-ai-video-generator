@@ -6,7 +6,7 @@ Turn an idea, a text, a what-if or a screen recording into a finished video on y
 The Smart writer, the voices and the AI pictures run on your computer: no account, no key, nothing
 sent anywhere. Stock footage needs one free key from Pexels or Pixabay.
 
-**Jump to:** [Features](#features) · [Download](#download) · [Quick start](#quick-start) · [3D what-if videos](#3d-what-if-videos) · [How it works](#how-it-works) · [Slow PCs](#slow-pcs) · [Privacy](#privacy) · [Build from source](#run-from-source)
+**Jump to:** [Features](#features) · [Download](#download) · [Quick start](#quick-start) · [3D what-if videos](#3d-what-if-videos) · [Explain a topic](#explain-a-topic) · [How it works](#how-it-works) · [Slow PCs](#slow-pcs) · [Privacy](#privacy) · [Build from source](#run-from-source)
 
 <p align="center">
   <img src="docs/promo.gif" width="560" alt="A promo video of AI Video Studio, made by its own Promo video feature"><br>
@@ -19,7 +19,8 @@ sent anywhere. Stock footage needs one free key from Pexels or Pixabay.
 
 | | |
 |---|---|
-| **A what-if** | The app reads the facts on Wikipedia, works out what would happen from those facts only, and acts it out in 3D in one of 14 places. [More](#3d-what-if-videos) |
+| **A what-if** | The app reads the facts on Wikipedia, works out what would happen from those facts only, and acts it out in 3D, in one of 85 real photo places or 14 built ones. [More](#3d-what-if-videos) |
+| **A question** | Explain a topic: a 3D presenter explains it step by step on a whiteboard, from facts on Wikipedia and Wiktionary. [More](#explain-a-topic) |
 | **An idea** | Picture stories: a narrated story with every scene drawn in one look, with the same main character. [More](#picture-stories) |
 | **A text or a topic** | Paste an article, a tip or your notes and get a script and a video. A built-in open-source AI writes it on your PC. [More](#new-from-text) |
 | **Your photos** | Add up to 10 photos; the app sees what is in each one and writes the script around them. [More](#your-photos) |
@@ -96,7 +97,7 @@ protected your PC"**, where the only obvious button is *Don't run*. Click **More
 To confirm you have the real file, check its hash against `SHA256SUMS.txt` on the release page:
 
 ```powershell
-Get-FileHash .\AIVideoStudio-5.7.0-setup.exe -Algorithm SHA256
+Get-FileHash .\AIVideoStudio-5.8.0-setup.exe -Algorithm SHA256
 ```
 
 <details>
@@ -113,20 +114,25 @@ Get-FileHash .\AIVideoStudio-5.7.0-setup.exe -Algorithm SHA256
 
 ## Quick start
 
-1. On **Home**, press **Make new video**, paste your text into the **From text** box and press **Make video**.
+1. On **Create**, pick **Classic video**, paste your text and press **Make video**.
 2. Check the three answers the app suggests (who it is for, how long, where it will be posted) and
    press **Write script**, then **Use this script**.
 3. The **Storyboard** opens: one card per scene, with its picture and its line. Change what you
    don't like, then press **Make video**.
 
-Tick **Make it straight away** next to Make video to skip step 3.
+Switch on **Make it straight away** under Options to skip step 3.
+
+![Create: every kind of video the app makes](docs/create-page.png)
+
+Everything happens in one window. Each kind of video is a page of its own, and the **+** at the top opens
+another tab, so you can prepare the next video while one is being made.
 
 ![Home](docs/home.png)
 
-**Templates:** above the box, pick **Tech tip**, **Story**, **Top 5** or **Motivation** and the
+**Templates:** under Options, pick **Tech tip**, **Story**, **Top 5** or **Motivation** and the
 questions in step 2 come already answered. **Top 5** also writes the video as a countdown.
 
-**Several at once:** paste one text or topic per block, with an empty line between them, and press
+**Several at once** (Create → More): paste one text or topic per block, with an empty line between them, and press
 **Start**. Each becomes its own script and video and its own card on My videos. Up to 20 at a time.
 
 ### First run
@@ -135,7 +141,7 @@ A short four-screen tour shows how the app is used. **Settings → Help & about 
 brings it back.
 
 The app needs **one free stock footage key**, from either [Pixabay](https://pixabay.com/api/docs/) or
-[Pexels](https://www.pexels.com/api/). One of the two is enough. The **Welcome** window walks you
+[Pexels](https://www.pexels.com/api/). One of the two is enough. The **Welcome** page walks you
 through it: choose a site, open its page, copy your key, paste it in and press **Test key**. Reopen it
 from **Settings → Help & about → Setup guide**.
 
@@ -153,11 +159,17 @@ file, and uninstalling removes them.
 
 ## 3D what-if videos
 
-**Make new video → 3D what-if.** Type a what-if ("What if an asteroid hit the Earth?"), or pick an
+**Create → 3D what-if.** Type a what-if ("What if an asteroid hit the Earth?"), or pick an
 example. The app looks up the facts on Wikipedia, the Smart writer works out what would happen
-**from those facts only**, and a presenter acts it out in 3D in one of 14 places: home, elevator,
-street, outdoors, space, lab, inside the body, underwater, classroom, airplane, arctic, desert,
-castle and hospital. Made on your PC; only the search words leave it.
+**from those facts only**, and a presenter acts it out in 3D. Made on your PC; only the search words
+leave it.
+
+- **85 real places:** a beach, a train station, a café, a volcano, a busy street and more, from real
+  360° photos, with 3D objects and the photo's own light. The story's words pick the place, or you do.
+  Each is a few MB, downloaded the first time a video needs it. The 14 places built by hand (space,
+  inside the body, underwater...) are there too, and are used when a photo place can't be downloaded.
+- **Realistic people** from Microsoft's Rocketbox library, with real recorded movements. Nobody is
+  shown where people can't be, such as in space or inside the body.
 
 - **Honest steps:** each step shows the facts under it. When the facts don't cover something, the
   step says so ("The facts don't say..."), and steps a fact checker isn't sure of are marked yellow,
@@ -165,9 +177,8 @@ castle and hospital. Made on your PC; only the search words leave it.
 - **Short or Long:** a short what-if is about a minute in 9:16. **Long (~5 min)** asks what the idea
   would do to 12 real things ("What about the atmosphere?"), each part with its own facts, in 16:9
   by default (Tall 9:16 or Wide 16:9 under *Make the video*).
-- **Moving 3D:** the presenter points, walks, looks around and shrugs; the place moves too (fish,
-  traffic, the moon's orbit, an asteroid hit), with real trees, grass, flowers, mountains, cars and
-  people walking by.
+- **Things happen:** sunset, night, lights going out, a smoke alarm, a crowd, an earthquake, traffic,
+  fish, an asteroid hit, when the story calls for them.
 - **Textures:** some places use real textures from [Poly Haven](https://polyhaven.com) (CC0),
   downloaded only when a video needs them (a few MB each, at most 200 MB kept). **Change
   textures...** lets you pick any of 873 for each wall or floor, with previews.
@@ -177,12 +188,28 @@ castle and hospital. Made on your PC; only the search words leave it.
   Intel Iris Xe built-in graphics (measured); writing it takes about 25 s and 75 s.
 
 **Settings → 3D drawing:** *Auto* (the graphics card; a lighter look on built-in graphics),
-*Graphics card full detail*, or *Built-in graphics light* (saves battery). After a video, the window
-says which chip drew it.
+*Graphics card full detail*, or *Built-in graphics light* (saves battery). It is on the **Smart writer**
+page of Settings. After a video, the app says which chip drew it.
+
+## Explain a topic
+
+**Create → Explain a topic.** Ask about anything ("Why is the sky blue?"). The app reads Wikipedia and
+Wiktionary, and a 3D presenter explains it step by step, writing the key words on a real whiteboard.
+
+![Explain a topic: the steps and the facts they rest on](docs/explain.png)
+
+- **Only from the facts:** each step shows the facts it rests on, and steps the fact checker isn't sure
+  of are yellow. The writer is a small AI model, so read the steps before you make the video.
+- **Checked sums:** a calculation is worked out by the app before it goes on the board; a wrong one is
+  left off.
+- **Credits:** the lecture room's photo is CC BY-SA 4.0. The app says so and gives you the credit line to
+  paste into your video's description.
+- **Speed:** on a laptop with Intel Iris Xe built-in graphics, a 1-minute explanation took 63 s to write
+  and 146 s to make (measured).
 
 ## Picture stories
 
-**Make new video → Template: Picture story.** Type an idea, and the app writes a story, draws every
+**Create → Picture story.** Type an idea, and the app writes a story, draws every
 scene in one look with the same main character, reads it out and makes a 9:16 video with one big
 word on screen at a time. Made on your PC with the Smart writer and AI pictures.
 
@@ -203,14 +230,14 @@ word on screen at a time. Made on your PC with the Smart writer and AI pictures.
 - **Picture quality** (Storyboard): Best (slow), Balanced (the default with a graphics card) or Fast
   (fast but low resolution). A 2-minute story took about 5.5 minutes at Balanced on an RTX 4060; the
   current version draws each picture about 40% faster and starts drawing while the voice is made.
-- **Fewer pictures, a little slower voice** (a tick box under the templates): two lines share each
+- **Fewer pictures, a little slower voice** (a switch under Options): two lines share each
   picture and the voice reads a little slower, so the story keeps its length with half the pictures.
   On by default on laptops and PCs without a graphics card.
 - Read the story in the Storyboard before it is made: change any line, the look or the quality there.
 
 ## Tutorials
 
-**New → Tutorial** (or **Make a tutorial** on Home). Show how you do something in any app. The camera
+**Create → Tutorial.** Show how you do something in any app. The camera
 zooms onto each click, a smooth cursor glides between them, a label names each button, a line under
 the video says each step, and a voice reads it, with quiet music and click sounds. 16:9 for YouTube
 or 9:16 for Shorts.
@@ -219,14 +246,14 @@ or 9:16 for Shorts.
    PC can record it, that it's on screen, how many of its buttons Windows can name, what private
    details it will hide (your account's name and picture), and whether the app runs as administrator
    (Windows then doesn't let other apps read it). Problems are said here, not after you did your steps.
-2. **Record:** after a 3-2-1, do your steps at your own pace, then press **Stop** in the small box at
+2. **Record:** after a 3-2-1, do your steps at your own pace, then press **Stop** on the small bar at
    the top (left out of the video) or **Ctrl + Shift + F9**. Pauses and wandering are cut; each click
    and what it does play at real speed. Your steps, written in the box or suggested by the Smart
    writer (**Suggest the steps**: check them, it can be wrong), show as a checklist that ticks off as
    you click.
 3. **Or Do it for me:** write the steps ("Insert → Shapes → Rectangle, drag on the slide, Shape Format
    → Shape Fill → Orange"; arrows join a menu and the pick in it, commas part the steps). The app
-   moves the cursor onto each button and asks first (**Yes / I'll do it / Stop**, or **Ctrl + Shift +
+   moves the cursor onto each button and asks first (**Click it / I'll do it / Stop**, or **Ctrl + Shift +
    Y / N**, which keep the app's menus open). It clicks **only when it is sure**: the exact name
    Windows gives the button, and only one such button. A similar name, several matches, a button
    found only in the picture, or a click that didn't do what it should is handed to you, with the
@@ -238,8 +265,8 @@ or 9:16 for Shorts.
 
 **What stays private:** only the recorded app and its own menus are shown; your account's name and
 picture are hidden; another program's window popping up over the app (a notification) is left out;
-the typed letters are never kept, only that you typed; the raw recording is deleted when the window
-closes. Button names come from Windows (UI Automation, and MSAA for classic apps such as Notepad++)
+the typed letters are never kept, only that you typed; the raw recording is deleted when you
+are done. Button names come from Windows (UI Automation, and MSAA for classic apps such as Notepad++)
 and from the Smart writer's picture reading where an app names nothing (some Flutter or game-engine
 apps): expect to check more names there.
 
@@ -251,11 +278,11 @@ apps): expect to check more names there.
   <em>A tip video recorded by the app itself: hook, Win + I, search, the page, then back.</em>
 </p>
 
-**Make new video → Windows tip**: type a Windows tip ("how to turn on night light") and press
+**Create → Windows tip**: type a Windows tip ("how to turn on night light") and press
 **Record**. The app finds the page itself while it records: Settings' search box (with a **Win + I**
 card), the taskbar's menu for Task Manager, or the Run box (**Win + R**) for Control Panel pages and
 tools. Don't touch the mouse while it does; if you do, it opens the page directly instead. A small
-box, left out of the recording, says what to click.
+bar, left out of the recording, says what to click.
 
 When the tip is a simple on/off switch (night light, dark mode, Game Mode...), the app asks **"OK to
 change this?"** and only after **Yes** clicks the switch itself, then **switches it back right after
@@ -290,8 +317,8 @@ project's README and pictures (kept for a while, so a second try doesn't ask Git
 
 ## New from text
 
-You don't have to write the script format by hand. Paste your text in **Make new video**, or press
-**New from text** on the Script editor (Settings → Advanced).
+You don't have to write the script format by hand. Paste your text in **Create → Classic video**, or
+press **New from text** on the Script editor (Settings → Advanced).
 
 **An idea works too.** Type a short request such as "write a scary story about being followed at
 night" or "make a video about black holes", and the Smart writer writes it from scratch; for a story,
@@ -305,7 +332,7 @@ rewritten as before.
 3. **Write script.** Read the result, press **Write again** for a different version, then **Use this
    script** to put it in the editor.
 
-![New from text](docs/newfromtext.png)
+![Classic video: paste a text, pick a template and a style](docs/newfromtext.png)
 
 | | Smart writer | Quick split |
 |---|---|---|
@@ -334,8 +361,6 @@ own.
 
 Looking at photos is done on your PC by the Smart writer itself, and takes about a second a photo
 with a graphics card.
-
-![Photos in New from text](docs/photos.png)
 
 ### About the Smart writer
 
@@ -368,7 +393,7 @@ clip a video will show, before anything is made:
 - The photo model looks at the clip's preview picture, and the writer judges what it saw. A clip that
   shows something else is swapped for the next one, so you never see clips switching.
 - After 4 clips with no fit the scene becomes an AI picture (at most 1 scene in 10, if AI pictures are
-  downloaded). Without AI pictures, a window before the video asks about those scenes: **Use this** or
+  downloaded). Without AI pictures, a question before the video asks about those scenes: **Use this** or
   **Try the next clip**.
 - A long line that shows two clips gets both checked. Clips you picked in the Storyboard are left alone.
 
@@ -381,14 +406,14 @@ when the Smart writer uses the graphics card. The models are small and still mis
 ### Facts from Wikipedia
 
 When you type an idea that asks for facts ("top 5...", "fastest...", "latest..."), the Smart writer
-first reads the best matching Wikipedia pages and is told to use only what they say; the window names
+first reads the best matching Wikipedia pages and is told to use only what they say; the page names
 the pages. Only the search words leave your PC. It is much better than the model's own guesses, but
 not perfect (rankings and "newest" models can still come out wrong), so read a fact video before
 posting it. **Settings → Look facts up on Wikipedia** turns it off.
 
 ### Other languages
 
-**Make it in another language** (on a project card, and in the window that opens when a video is
+**Make it in another language** (on a project card, and on the page that opens when a video is
 finished) makes a copy in **Spanish, French, Italian, Portuguese (Brazil)** or **Hindi**. The Smart
 writer translates the lines; the pictures, clips and cards stay; the voice and captions change to that
 language. The copy opens in the Storyboard first, because the Smart writer is a small AI: its
@@ -398,29 +423,24 @@ Portuguese and Hindi a female and a male one, French a female one).
 
 ## Storyboard
 
-The Storyboard is the same video as the script, shown as cards. Everything you change there is written
+The Storyboard is the same video as the script, shown scene by scene. Everything you change there is written
 into the script, and the other way round.
 
 ![Storyboard](docs/storyboard.png)
 
-| On each card | What you can do |
+| On each scene | What you can do |
 |---|---|
-| The picture | **Another clip** steps through up to six stock clips. **Make picture** / **Make another** draws the AI picture now, and the video then uses exactly that one. **Use an AI picture** and **Use a stock clip** switch the scene between the two. |
-| The line | Edit it in place. **Hear it** reads that one line in the chosen voice. |
-| The search words or picture description | Edit in place; the picture reloads. |
-| The card | Add, change or remove a `Win + V` style card. |
-| Up, Down, Add, Delete | Change the order, add a scene, remove one. |
+| The line, what it shows, the card | Click the scene and edit them in place. The picture follows. A card is optional (`Win + V`). |
+| The **...** menu (or right-click) | **Another clip**, **Make the picture again**, **Use an AI picture instead**, **Use a stock clip instead**, **Hear it**, **Move up**, **Move down**, **Add a scene after it**, **Automatic length**, **Delete scene**. |
+| The strip of pictures above | Click one to jump to its scene. Drag its edge to make that scene longer or shorter (half-second steps, 1 to 30 s); double-click it to go back to automatic. |
 
 **Undo** and **Redo** (or Ctrl+Z and Ctrl+Y) step through up to 50 changes, including a "Change it"
-rewrite.
-
-**Timeline:** under the cards, one block per scene, as wide as the scene is long. Drag a block's right
-edge to set how long that scene lasts (half-second steps, 1 to 30 s; it turns yellow if the line no
-longer fits), double-click it to go back to automatic, click it to jump to its card.
+rewrite. **Video settings** holds the shape, voice, captions, music and style of this video,
+**Thumbnail** the thumbnail editor, and **Log** what happened while it was made.
 
 ### Tell it what to change
 
-At the bottom of the Storyboard, and in the window that opens when a video is finished, there is a box:
+At the bottom of the Storyboard, and on the page of a finished video, there is a box:
 **Say what to change**. Type it in your own words and press **Change it**:
 
 - "make it shorter", "make the start more exciting", "sound more serious", "write it for kids"
@@ -435,7 +455,7 @@ editor brings the old lines back.
 
 ### Long videos (3, 5 and 10 minutes)
 
-Pick **3 min**, **5 min** or **10 min** in **How long?** (Make new video) or **Length** (Storyboard). The
+Pick **3 min**, **5 min** or **10 min** in **How long?** (Classic video) or **Length** (Storyboard). The
 Smart writer plans the video as parts, then writes one part at a time: 3 to 10 parts of about 13 scenes,
 each with a title. **Cancel** keeps the parts already written. A 10 minute script took about 70 seconds
 on a desktop with an RTX 4060.
@@ -448,8 +468,6 @@ into chapters, and saved as `name.chapters.txt`.
 A long video is made in parts of 20 scenes that are joined at the end, with the sound mixed once for the
 whole video, so the music never restarts. A 3 minute video peaked at about 2 GB of memory and took about
 8 minutes; a 10 minute one peaked at 3 GB and took about 22 minutes (1080p, with captions and music).
-
-![A 10 minute video's Storyboard, in chapters](docs/longvideo.png)
 
 ## My videos
 
@@ -478,7 +496,7 @@ it takes well under twice as long.
 ### Thumbnail, title, description and tags
 
 After every render the app saves `name.thumbnail.jpg` beside the video: the sharpest frame from a pause
-between lines, with the title across it, in the video's shape. The same window shows a title, a short
+between lines, with the title across it, in the video's shape. The finished video's page shows a title, a short
 description and tags for posting, written by the Smart writer, each with a **Copy** button, also saved
 as `name.upload.txt`. Nothing is uploaded or posted anywhere.
 
@@ -489,8 +507,6 @@ arrow, circle, box), **Stickers** (30 emoji and arrows) and **Photos** (search P
 add your own; a stock photo's credit goes into the credits file). Drag a layer to move it, drag its
 corners to resize and the round handle to turn it; arrow keys nudge, Delete removes, Ctrl+Z and Ctrl+Y
 undo and redo. **Reset to automatic** goes back to the one the app makes.
-
-![The thumbnail editor](docs/thumbeditor.png)
 
 The **Thumbnails** page lists every video's thumbnail, marked **Edited** or **Automatic**. **Edit**
 opens the editor there; **Start over** begins from a plain background; **Save as picture** puts a copy
@@ -509,8 +525,6 @@ pictures** tab in Settings can download an open-source image model
 ([Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo)) that draws those pictures on your
 own PC. Nothing is sent anywhere, and nothing is installed unless you press **Download** there. The
 download is about 4.2 GB, once; it also uses the Smart writer's file.
-
-![The AI pictures tab](docs/aiimages.png)
 
 | Your PC | What to expect |
 |---|---|
@@ -566,8 +580,8 @@ Open a photo, paint over a part of it with the brush (**Paint**, **Rub out**, **
   video or as a thumbnail layer it goes on white.
 
 Every try stays in the row underneath, and **Try again** makes another version. **Save as picture**
-saves it (Pictures folder by default), and **Use in a new video** opens Make new video with it added as
-a photo. The same editor opens from **Change it...** on a photo in Make new video and from **Change with
+saves it (Pictures folder by default), and **Use in a new video** opens Classic video with it added as
+a photo. The same editor opens from **Change it...** on a photo there and from **Change with
 words...** on a thumbnail's background or picture.
 
 **What it needs:** Erase and Remove background work without a graphics card (about 3 and 7 seconds a
@@ -578,11 +592,9 @@ about 20 seconds with a graphics card, a few minutes without. Erase uses
 [LaMa](https://github.com/advimman/lama) and Remove background
 [BiRefNet](https://github.com/ZhengPeng7/BiRefNet), both open source; see `THIRD-PARTY-LICENSES.md`.
 
-![The Image editor](docs/imageeditor.png)
-
 ### Drawn styles: Blackboard and Drawing
 
-**Style** (next to the templates in Make new video, and in the Storyboard's **This video** box):
+**Style** (under Options in Classic video, and in the Storyboard's **Video settings**):
 **Blackboard** turns every scene into white chalk lines on a dark board, like a teacher explaining;
 **Drawing** turns it into a simple drawing with flat colours and dark outlines. Each scene draws itself
 on screen in its first two seconds, then stays. The **Explainer** template uses Blackboard.
@@ -659,7 +671,7 @@ made, the still picture is used and the video is made anyway.
 **Settings → My voice → Make my voice**: read six sentences out loud, and the app speaks your scripts in
 a voice like yours, made with KittenTTS 2 from about 27 seconds of your recording. The first time it
 installs the **voice pack** (about 7 GB, about 15 minutes here: PyTorch for your graphics card and the
-voice model), which can be stopped and carried on later, and removed again in the same window. Then it
+voice model), which can be stopped and carried on later, and removed again on the same page. Then it
 plays a test line, and **My voice (beta)** appears in the voice list.
 
 Measured on an RTX 4060 (8 GB): about 26 s to load once per video, then about as long as the speech
@@ -686,8 +698,6 @@ Voice: Press the Windows key and the letter V to unlock your clipboard history.
 
 See [example_script.txt](example_script.txt) for a full worked example. Paste a script into the **Script
 editor** (Settings → Advanced) and press **Make video**.
-
-![Script](docs/create.png)
 
 <details>
 <summary>Optional per-scene lines: Duration, Padding, Zoom, Card, Chapter</summary>
@@ -809,7 +819,8 @@ are in **Settings**.
 | Saving | **Ask where to save each video** (default), or save to the default path with numbered names so none is overwritten |
 | Captions | On or off. Style: `Highlight`, `One word` or `Plain`. Size: `Small`, `Medium`, `Large`. Highlight: yellow, green, cyan, pink, white or black. Position: `Lower`, `Center` or `Top` |
 | Background music | On or off, with any track; ducks under the voice automatically |
-| Theme | Dark or light, with a Mica backdrop on Windows 11 |
+| Theme | Dark (default) or light. A see-through window on Windows 11 is off by default |
+| Start and end cards | Off (default) or on: a 2-second card with your channel name before every video, and one after it (default "Subscribe for more"). They are added when the video is made, not written into your script |
 
 Output size follows both settings: 9:16 at 1080p is 1080×1920, 16:9 at 720p is 1280×720, and so on.
 **Stop a render** with **Cancel**: it stops within a second or two and leaves no unfinished file behind.
@@ -821,15 +832,23 @@ Output size follows both settings: 9:16 at 1080p is 1080×1920, 16:9 at 720p is 
 | Settings | `%APPDATA%\AIVideoStudio\settings.json` |
 | API keys | Windows Credential Manager, under `AIVideoStudio/...` |
 | AI models | `%LOCALAPPDATA%\AIVideoStudio\models` |
-| 3D textures | `%LOCALAPPDATA%\AIVideoStudio\textures` (at most 200 MB kept) |
+| 3D textures and photo places | `%LOCALAPPDATA%\AIVideoStudio\textures` and `places` (only the ones you used, up to a limit) |
 | My videos | `%APPDATA%\AIVideoStudio\projects`: script, settings, thumbnail and AI pictures of each video (about 1 MB a picture). The videos stay where you saved them |
 | Free thumbnails | `%APPDATA%\AIVideoStudio\thumbnails` |
-| Rendered video | Wherever you choose in the Save window. An existing video is only replaced if you confirm it |
+| Rendered video | Wherever you choose when the app asks. An existing video is only replaced if you confirm it |
 | Next to each video | `<name>.credits.txt` (Pexels/Pixabay creators and pages, handy for a YouTube description), `<name>.srt` (when captions are on), `<name>.thumbnail.jpg`, `<name>.upload.txt` |
 | Your music | `Documents\AI Video Studio\Music` |
 | Log file | `%APPDATA%\AIVideoStudio\logs\app.log`. It stays on your PC |
 | Search cache | `%APPDATA%\AIVideoStudio\cache`, kept for 24 hours (Pixabay's terms require it) |
 | Temporary clips | `%TEMP%\AIVideoStudio`, deleted after each render |
+
+### Credits and your videos
+
+Some parts of a video are someone else's work: stock clips, and photos or 3D models whose licence asks
+for credit. The app lists them in `<name>.credits.txt` next to the video and shows them when the video is
+done, with a **Copy credits** button; paste them into the video's description when you upload it. You are
+responsible for the videos you publish and for giving these credits. The app is provided as is, without
+warranty (see the [Licence](#licence)).
 
 ## If something goes wrong
 
@@ -840,14 +859,12 @@ protection), which blocks unknown programs from writing to Videos, Documents and
 Downloads or another folder works, or an administrator can allow the app under **Windows Security →
 Virus & threat protection → Ransomware protection**.
 
-**Report a problem.** When a render fails, the error window has a **Report this** button, and
+**Report a problem.** When a render fails, the error card has a **Report this** button, and
 **Settings → Help & about → Report a problem** works at any time. Both open a report you can read and
 edit before anything happens: the app version, your Windows version, a few settings, the error, and the
 last lines of the log. API keys, your Windows user name and the spoken lines of your script are removed
 first. Nothing is sent by the app: **Open GitHub issue** opens a prefilled issue in your browser for you
 to submit, and **Copy to clipboard** lets you paste the report anywhere else.
-
-![Log](docs/log.png)
 
 ## Privacy
 
@@ -857,8 +874,8 @@ systems only to do what you ask of it:
 | When | Where | What leaves your PC |
 |---|---|---|
 | Stock footage and thumbnail photos | Pexels and Pixabay | Your search words, with your own API key |
-| 3D what-if videos and "top 5 / latest" ideas | Wikipedia | Only the search words |
-| 3D textures | This project's own GitHub release (the textures are Poly Haven's, CC0) | Nothing about you; a download of the textures a video needs |
+| 3D what-if videos, Explain a topic and "top 5 / latest" ideas | Wikipedia and Wiktionary | Only the search words |
+| 3D textures and photo places | This project's own GitHub releases (nearly all from Poly Haven, CC0) | Nothing about you; a download of the ones a video needs |
 | Texture previews in **Change textures...** | Poly Haven | A request for each preview picture, naming the app (`AIVideoStudio`) |
 | First use of a feature: the Smart writer, AI pictures, Moving pictures, Image editor tools, voice, fact checker | Hugging Face and this project's GitHub releases | Nothing about you; these are one-time file downloads |
 | My voice's first setup | The package servers for Python and PyTorch (`pythonhosted.org`, `pytorch.org`) and the voice model | Nothing about you; a one-time download |
@@ -882,8 +899,8 @@ it only when you choose to send one, after you have seen the text.
 <details>
 <summary>The technical side: what runs where, and how a video is made</summary>
 
-Everything below runs on your PC. The app is written in Python; the heavy AI parts are separate open-source
-programs and models that the app starts and stops itself.
+Everything below runs on your PC. The window is written in Rust with [Slint](https://slint.dev), the engine
+behind it in Python; the heavy AI parts are separate open-source programs and models that the app starts and stops itself.
 
 ### What runs where
 
@@ -961,7 +978,7 @@ flowchart LR
    says so.
 4. **Fact check:** LettuceDetect marks words in a step that the facts don't back. It only warns: a
    doubtful step stays in the story, marked yellow.
-5. **Scenes:** a place is chosen from the words, steps become moments (walk, point, shake, jolt), the
+5. **Scenes:** a photo place or a built one is chosen from the words, steps become moments (walk, point, shake, jolt), the
    camera and sounds are planned, and each scene's length comes from its voice line.
 6. **3D:** the scene is drawn by three.js in a headless browser (Edge, Chrome, Brave, Chromium or
    Vivaldi, or Windows' own WebView2). For every frame the app asks the page to jump to time *t*, takes
@@ -976,14 +993,19 @@ Promo videos are drawn the same way, by a browser frame by frame.
 
 ## Run from source
 
-Needs **Python 3.10+**. FFmpeg comes from `imageio-ffmpeg`, so you do not need to install it separately.
+Needs **Python 3.10+** and **Rust** ([rustup.rs](https://rustup.rs), with Microsoft's C++ Build Tools) for
+the window. FFmpeg comes from `imageio-ffmpeg`, so you do not need to install it separately.
 
 ```bash
 git clone https://github.com/bodrumundenizi-beep/free-ai-video-generator.git
 cd free-ai-video-generator
 pip install -r requirements.txt
-python src/ai_video_studio.py
+cd shell
+cargo run --release
 ```
+
+The window is written in Rust with Slint (`shell/src`, `shell/ui`); it starts `shell/engine.py`, which
+does the work.
 
 The Smart writer also needs llama.cpp, the program that runs its model. This fetches the pinned,
 checksum-verified Windows build into `vendor/llama/`:
@@ -1005,15 +1027,16 @@ python packaging/fetch_llama.py
 python packaging/fetch_espeak.py
 python packaging/fetch_birefnet.py
 python packaging/fetch_lama.py
+(cd shell && cargo build --release)
 pyinstaller --noconfirm --clean packaging/ai_video_studio.spec
-"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=5.7.0 packaging\installer.iss
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=5.8.0 packaging\installer.iss
 ```
 
 Inno Setup goes to that folder when installed for one user; installed for everyone, it is
 `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`.
 
 To time renders on your own PC: `python -m vidgen.bench --runs 3` from `src`, or
-`AIVideoStudio.exe --bench` in the installed app (the report lands on the Desktop).
+`AIVideoStudioEngine.exe --bench` in the installed app (the report lands on the Desktop).
 
 Releases are built automatically by GitHub Actions when a `v*` tag is pushed.
 

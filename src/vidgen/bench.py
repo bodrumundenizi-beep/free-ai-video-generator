@@ -64,7 +64,7 @@ def _offline(cache_dir: str):
     def download(url, dest, session=None, should_stop=None):
         import hashlib
 
-        kept = os.path.join(clips, hashlib.sha1(url.encode()).hexdigest() + ".mp4")
+        kept = os.path.join(clips, hashlib.sha1(url.encode(), usedforsecurity=False).hexdigest() + ".mp4")
         if not os.path.isfile(kept):
             real(url, kept + ".part", session, should_stop)
             os.replace(kept + ".part", kept)

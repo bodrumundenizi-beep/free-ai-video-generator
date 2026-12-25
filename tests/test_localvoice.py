@@ -210,3 +210,13 @@ def test_a_voice_error_reaches_the_user_as_a_failed_voice(monkeypatch, tmp_path)
     monkeypatch.setattr(localvoice, "say", missing)
     with pytest.raises(Exception, match="Voice generation failed! The voice has not"):
         voice.generate_voiceover_timed("Hi.", str(tmp_path / "v.mp3"), lambda _l: None, None)
+
+
+def test_a_failed_pronunciation_program_is_an_error_not_silence(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(localvoice, "espeak_path", lambda: "espeak-ng.exe")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, b"", b"bad"))
+    with pytest.raises(VoiceError, match="exit code 1"):
+        localvoice._espeak("hello")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "həlˈoʊ\n".encode(), b""))
+    assert localvoice._espeak("hello") == "həlˈoʊ"

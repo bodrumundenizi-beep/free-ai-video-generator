@@ -113,3 +113,63 @@ def test_mouse_speed_reads_and_puts_back_through_windows(monkeypatch):
     assert tips.mouse_speed(Api()) == 12
     tips.set_mouse_speed(10, Api())
     assert calls == [(0x70, 0), (0x71, 3)]
+
+
+# --- Windows 10 ---------------------------------------------------------------------------------------
+
+@pytest.fixture
+def windows_10(monkeypatch):
+    places = winmap._on(winmap._parse(winmap._MAP), "10")
+    monkeypatch.setattr(winmap, "VERSION", "10")
+    monkeypatch.setattr(winmap, "PLACES", places)
+    monkeypatch.setattr(winmap, "BY_ID", {p.id: p for p in places})
+
+
+def test_a_page_only_windows_11_has_is_never_found_on_windows_10(windows_10):
+    """On the HP "turn on transparency effects" opened Visual effects, which Windows 10 doesn't have (2026-12-24)."""
+    assert winmap.search("how to turn on transparency effects")[0].id == "colors"
+    assert winmap.search("turn off animation effects")[0].id == "text-size"   # Ease of Access > Display
+    for place in winmap.PLACES:
+        assert place.windows != "11" or place not in winmap.search(place.name)
+    assert winmap.BY_ID["visual-effects"]   # still there, to put a setting back
+
+
+def test_windows_10_pages_have_their_own_names(windows_10):
+    assert winmap.BY_ID["power"].name == "Power & sleep" and "power & sleep" in winmap.BY_ID["power"].words
+    assert winmap.search("turn on focus assist")[0].name == "Focus assist"
+    assert set(winmap._NAMES_10) | set(winmap._WORDS_10) <= set(winmap.BY_ID)
+
+
+def test_ready_made_tips_lead_to_a_page_this_windows_has(windows_10):
+    from vidgen import tiplist
+
+    texts = [t for _name, some in tiplist.groups() for t in some]
+    assert "Turn off animation effects" not in texts and "Turn on night light" in texts
+
+
+def test_settings_first_page_is_told_apart_on_windows_10_only(windows_10, monkeypatch):
+    from vidgen.uiread import Control
+
+    def page(*names):
+        return [Control(n, "ListItem", None, 0, 0, 9, 9) for n in names]
+    first = page("System, Display, sound", "Devices, Bluetooth, printers", "Personalisation, Background", "Accounts, Your accounts",
+                 "Time & Language, Speech", "Gaming, Game Bar", "Ease of Access, Narrator", "Update & Security, Recovery")
+    assert winmap.landed_on_home(first)
+    assert not winmap.landed_on_home(page("Home", "Background", "Colors", "Lock screen", "Themes", "Fonts", "Start", "Taskbar"))
+    monkeypatch.setattr(winmap, "VERSION", "11")
+    assert not winmap.landed_on_home(first)
+
+
+def test_a_page_this_windows_lacks_says_so_instead_of_recording(windows_10, monkeypatch):
+    from types import SimpleNamespace
+
+    from gui import tips as window
+    from vidgen import tips
+
+    groups = ["Devices", "Personalization", "Accounts", "Time & Language", "Gaming", "Ease of Access", "Privacy"]
+    monkeypatch.setattr(window.screen, "open_window", lambda command: 7)
+    monkeypatch.setattr(window.screen, "foreground_rect", lambda: (0, 0, 9, 9))
+    monkeypatch.setattr(window.drive, "settled", lambda hwnd: [SimpleNamespace(name=n) for n in groups])
+    cls = next(c for c in vars(window).values() if isinstance(c, type) and "page_buttons" in vars(c))
+    with pytest.raises(tips.TipRefused, match="has no"):
+        cls.page_buttons(SimpleNamespace(app=SimpleNamespace(call_soon=lambda f: None)), winmap.BY_ID["colors"])

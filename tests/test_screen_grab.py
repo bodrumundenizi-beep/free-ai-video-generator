@@ -48,3 +48,27 @@ def test_when_neither_works_the_message_is_short_and_both_reasons_are_kept(monke
     why = screen.can_record((0, 0, 640, 360), run=run)
     assert why.startswith("This PC doesn't allow recording the screen") and "refused" not in why
     assert "gdi refused" in screen.LAST_FAILURE and "dda refused" in screen.LAST_FAILURE
+
+
+def test_no_screen_saver_while_recording():
+    """A recording that waited a minute for a click was ended by the screen saver (HP, 2026-12-24)."""
+    import threading
+
+    done, moves = threading.Event(), []
+
+    class Process:
+        def poll(self):
+            return None if len(moves) < 3 else 0
+    screen.stay_awake(Process(), done, every=0, stir=lambda: moves.append(1))
+    assert len(moves) == (3 if screen.sys.platform == "win32" else 0)   # it ends with ffmpeg
+    done.set()
+    screen.stay_awake(Process(), done, every=0, stir=lambda: moves.append(1))
+    assert len(moves) in (0, 3)                                         # and with stop()
+    assert screen.AWAKE_EVERY < 60                                      # the shortest screen saver Windows offers
+
+
+def test_the_mouse_move_has_the_size_windows_expects():
+    """With another size SendInput does nothing at all, and says nothing."""
+    import ctypes
+
+    assert ctypes.sizeof(screen._Input) == (40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28) or screen.sys.platform != "win32"

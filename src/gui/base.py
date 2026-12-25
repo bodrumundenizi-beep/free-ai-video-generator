@@ -111,7 +111,7 @@ except ImportError:  # pragma: no cover - startup guard
         "\nAI Video Studio needs CustomTkinter for its interface.\n"
         "Install it with:\n\n    pip install customtkinter\n\n"
     )
-    raise SystemExit(1)
+    raise SystemExit(1) from None
 
 
 def _scrollbar_draw(draw):
@@ -156,7 +156,7 @@ from vidgen.voice import generate_voiceover  # noqa: E402
 
 
 APP_NAME = "AI Video Studio"
-APP_VERSION = "5.7.0"
+APP_VERSION = "5.8.0"
 # Must match AppUserModelID in packaging/installer.iss, or a pinned taskbar
 # shortcut will not group with the running window.
 APP_MODEL_ID = "AIVideoStudio.Desktop.3"
@@ -405,7 +405,7 @@ def default_settings() -> dict:
         "caption_color": captions.DEFAULT_COLOR,
         "caption_position": captions.DEFAULT_POSITION,
         "theme": "dark",
-        "translucent": True,
+        "translucent": False,
         "window": "zoomed",        # maximized, or the size it was closed at ("1180x780")
         "features_hidden": False,  # Home's "What this app can do" folded to one line
         "version_since": {},       # {"version", "at"}: when this version first started
@@ -604,7 +604,7 @@ def apply_window_effects(window, dark: bool = True, translucent: bool = True) ->
     The order matters: the backdrop is set before the caption colour, because a
     Mica backdrop otherwise paints over the caption we asked for.
     """
-    caption = "#202020" if dark else "#F3F3F3"
+    caption = "#101011" if dark else "#F3F3F3"   # near black, like the sidebar (5.8)
     title_text = "#FFFFFF" if dark else "#101010"
     notes = []
     backdrop_ok = False
@@ -680,24 +680,24 @@ def apply_window_effects(window, dark: bool = True, translucent: bool = True) ->
 
 
 # =============================================================================
-#  SECTION 5 - DESIGN TOKENS  (every colour is a (light, dark) pair)
+#  SECTION 5 - DESIGN TOKENS  (every colour is a (light, dark) pair; dark is near black since 5.8)
 # =============================================================================
 
-SIDEBAR_BG = ("#F0F0F0", "#202020")
-MAIN_BG = ("#F7F7F7", "#272727")
-CARD_BG = ("#FFFFFF", "#2F2F2F")
-CARD_HOVER = ("#F4F4F4", "#353535")
-NAV_SELECTED = ("#E4E4E4", "#2D2D2D")
-NAV_HOVER = ("#EAEAEA", "#292929")
+SIDEBAR_BG = ("#F0F0F0", "#101011")
+MAIN_BG = ("#F7F7F7", "#141415")
+CARD_BG = ("#FFFFFF", "#1C1C1E")
+CARD_HOVER = ("#F4F4F4", "#242427")
+NAV_SELECTED = ("#E4E4E4", "#222225")
+NAV_HOVER = ("#EAEAEA", "#19191B")
 TEXT = ("#1A1A1A", "#FFFFFF")
 TEXT_MUTED = ("#5A5A5A", "#B4B4B4")
 TEXT_DIM = ("#6B6B6B", "#A3A3A3")   # 4.7:1 or more
 ACCENT = ("#005FB8", "#60CDFF")
 ACCENT_HOVER = ("#00509E", "#7FD7FF")
 ACCENT_TEXT = ("#FFFFFF", "#0B0B0B")
-FIELD_BG = ("#FDFDFD", "#373737")
-FIELD_BORDER = ("#D8D8D8", "#4A4A4A")
-DIVIDER = ("#E5E5E5", "#3A3A3A")
+FIELD_BG = ("#FDFDFD", "#222225")
+FIELD_BORDER = ("#D8D8D8", "#38383C")
+DIVIDER = ("#E5E5E5", "#2A2A2D")
 OK_COLOR = ("#0F7B0F", "#6CCB5F")
 ERR_COLOR = ("#C42B1C", "#FF99A4")
 WARN_COLOR = ("#9D5D00", "#FCE100")
@@ -717,10 +717,10 @@ LOG_TAGS = {
 
 # Segmented control: a sunken track with a raised pill on the chosen option,
 # like the Windows 11 Settings app.
-SEG_TRACK = ("#F3F3F3", "#2B2B2B")
-SEG_HOVER = ("#EAEAEA", "#333333")
-SEG_PILL = ("#FFFFFF", "#454545")
-SEG_PILL_BORDER = ("#E0E0E0", "#505050")
+SEG_TRACK = ("#F3F3F3", "#18181A")
+SEG_HOVER = ("#EAEAEA", "#222225")
+SEG_PILL = ("#FFFFFF", "#323236")
+SEG_PILL_BORDER = ("#E0E0E0", "#444449")
 
 # Motion, in milliseconds.  Fluent's "fast" and "normal" durations.
 ANIM_FAST = 160
@@ -728,8 +728,8 @@ ANIM_PAGE = 220
 PAGE_RISE = 28   # px the incoming page slides up from
 
 SCROLLBAR_BG = "transparent"
-SCROLLBAR_THUMB = ("#D2D2D2", "#3F3F3F")
-SCROLLBAR_THUMB_HOVER = ("#BDBDBD", "#4E4E4E")
+SCROLLBAR_THUMB = ("#D2D2D2", "#333337")
+SCROLLBAR_THUMB_HOVER = ("#BDBDBD", "#444449")
 
 PAD = 8          # gap between cards
 WIDE = 1400      # window width (at 100% scaling) from which the side panels show
@@ -1268,11 +1268,10 @@ TOUR = (
 # Shown once after updating to this version (WhatsNewDialog). Short: the release notes have
 # the whole story.
 WHATS_NEW = (
-    "New: 3D what-if videos. Type a what-if; the app looks up the facts on Wikipedia and acts "
-    "it out in 3D in 14 places, saying honestly what the facts don't cover.",
-    "Long what-ifs (about 5 minutes) in 16:9 for YouTube, real textures from Poly Haven you can "
-    "change, and people, trees, grass and cars that look and move like the real thing.",
-    "Settings > 3D drawing picks the graphics chip; laptops get a lighter look by themselves.",
+    "New: a whole new window. Every feature is a page in it, in tabs, and nothing opens over your screen.",
+    "New: Explain a topic. Ask about anything and a 3D presenter explains it step by step on a whiteboard, "
+    "from facts on Wikipedia and Wiktionary.",
+    "3D videos now happen in 85 real photo places, with realistic people.",
 )
 
 

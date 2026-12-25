@@ -18,7 +18,7 @@ import os
 import re
 import subprocess
 
-from . import writer
+from . import igpu, writer
 from .footage import IMAGE_EXTS, Stopped
 
 MAX_PHOTOS = 10
@@ -47,6 +47,8 @@ def _launch(exe: str, _model_file: str, port: int, gpu: bool = False):
     model, reader = ((writer.NEW, writer.NEW_PROJ) if writer.upgraded()
                      else (writer.VISION, writer.VISION_PROJ))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if igpu.ON:   # the built-in graphics test version
+        igpu.check_program(exe, "picture reader") if gpu else igpu.note("picture reader", "the processor")
     return subprocess.Popen(
         [exe, "-m", writer.model_path(model), "--mmproj", writer.model_path(reader),
          "--host", "127.0.0.1", "--port", str(port), "-c", "4096", "-np", "1", "--no-webui",
