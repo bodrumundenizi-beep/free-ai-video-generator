@@ -1,0 +1,45 @@
+name: Problem
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Easier:** in the app, open **Settings → Help & about → Report a problem**. It fills in the technical details for you.
+
+        This page is public. Please leave out API keys and personal details.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what went wrong? Copy the message if you saw one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: "In the app: Settings → Help & about"
+      placeholder: "5.8.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Your PC
+      description: The graphics card and the memory, if you know them
+      placeholder: "RTX 4060, 16 GB"
+  - type: textarea
+    id: report
+    attributes:
+      label: Report or pictures
+      description: Paste the report from the app here, or add screenshots.

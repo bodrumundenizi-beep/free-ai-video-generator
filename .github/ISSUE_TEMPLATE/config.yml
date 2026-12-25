@@ -1,0 +1,12 @@
+# Blank issues stay on: the app's own "Open GitHub issue" button uses one.
+blank_issues_enabled: true
+contact_links:
+  - name: Look it up in the wiki
+    url: https://github.com/bodrumundenizi-beep/free-ai-video-generator/wiki/Fixing-problems
+    about: The answers to the most common problems.
+  - name: Ask a question
+    url: https://github.com/bodrumundenizi-beep/free-ai-video-generator/discussions
+    about: For questions, and for showing your videos.
+  - name: Report a security problem
+    url: https://github.com/bodrumundenizi-beep/free-ai-video-generator/security/policy
+    about: Please report these privately.
