@@ -6,7 +6,6 @@ from PIL import Image, ImageDraw
 from vidgen.tutorial import look
 
 REF = os.path.join(os.path.dirname(__file__), "fixtures", "tutorial_ref")
-DOCS = os.path.join(os.path.dirname(__file__), "..", "docs")
 
 
 def test_powerpoint_gets_its_share_button_orange_and_stays_dark():
@@ -15,7 +14,7 @@ def test_powerpoint_gets_its_share_button_orange_and_stays_dark():
 
 
 def test_ai_video_studio_gets_its_blue():
-    assert look.from_frame(Image.open(os.path.join(DOCS, "create.png")))["accent"] == "#6CCCFC"
+    assert look.from_frame(Image.open(os.path.join(os.path.dirname(__file__), "fixtures", "blue_app.png")))["accent"] == "#6CCCFC"
 
 
 def test_a_light_app_is_light_and_text_on_the_accent_reads():
